@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { sym } from 'rdflib'
-import { getContainerMemberCountLabel, getCreationDialogText, getCreationPanes, getIndexedApplicationSubject, getPaneLabel, getResourceAccessState, getResourcesForContainer, isAccessDeniedError, isContainerResource, isJsonFile, isTurtleFile, readStoredWacAllow } from '../src/helpers'
+import { graph, sym } from 'rdflib'
+import { getApplicationSubject, getContainerMemberCountLabel, getCreationDialogText, getCreationPanes, getPaneLabel, getResourceAccessState, getResourcesForContainer, isAccessDeniedError, isContainerResource, isJsonFile, isTurtleFile, readStoredWacAllow } from '../src/helpers'
 import { isExtensionlessSourceFile } from '../src/mintPaneInstance'
 import folderPane, { getCreationNoun } from '../src/folderPane'
 
@@ -122,14 +122,22 @@ describe('JSON resource classification', () => {
   })
 })
 
-describe('indexed application subjects', () => {
-  it('uses the schedule event subject for the schedule pane', () => {
-    const indexedContainer = sym('https://pod.example/schedules/')
+describe('application subjects', () => {
+  it('selects an index before a details document, or a details event when there is no index', () => {
+    const container = sym('https://pod.example/schedules/')
+    const doc = sym(`${container.uri}details.ttl`)
+    const logic = { containerHasIndexDocument: () => false, getContainerMembers: () => [doc] }
+    expect(getApplicationSubject(container, logic)).toEqual({ uri: `${doc.uri}#event`, verifySubject: true })
+    expect(getApplicationSubject(container, { ...logic, containerHasIndexDocument: () => true }))
+      .toEqual({ uri: `${container.uri}index.ttl#this`, verifySubject: false })
+    expect(getApplicationSubject(container, logic, true))
+      .toEqual({ uri: `${container.uri}index.ttl#this`, verifySubject: false })
+  })
 
-    expect(getIndexedApplicationSubject(indexedContainer, 'schedule'))
-      .toBe('https://pod.example/schedules/details.ttl#event')
-    expect(getIndexedApplicationSubject(indexedContainer, 'default'))
-      .toBe('https://pod.example/schedules/index.ttl#this')
+  it('does not select an application when neither document exists', () => {
+    const container = sym('https://pod.example/schedules/')
+    expect(getApplicationSubject(container, { containerHasIndexDocument: () => false, getContainerMembers: () => [] }))
+      .toBeUndefined()
   })
 })
 

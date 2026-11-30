@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { sym } from 'rdflib'
+import { graph, sym } from 'rdflib'
 
 const solidUi = vi.hoisted(() => ({
   getRelevantPanes: vi.fn(),
   getPreferredPane: vi.fn(),
-  preparePaneMenuItems: vi.fn(async ({ panes, openPane, subject }) => panes.map(pane => ({
+  preparePaneMenuItems: vi.fn(async ({ panes, openPane, subject, context }) => panes.map(pane => ({
     key: pane.name,
-    label: pane.label(subject),
+    label: pane.label(subject, context),
     action: event => openPane(subject, pane.name, event)
   })))
 }))
@@ -19,10 +19,7 @@ const pane = name => ({ name, label: () => name })
 function makeContext (panes = []) {
   return {
     session: {
-      store: {
-        fetcher: { load: vi.fn().mockResolvedValue(undefined) },
-        sym
-      },
+      store: Object.assign(graph(), { fetcher: { load: vi.fn().mockResolvedValue(undefined) } }),
       paneRegistry: {
         list: panes,
         byName: vi.fn(name => panes.find(pane => pane.name === name))
@@ -70,7 +67,7 @@ describe('loadResourcePaneMenuItems', () => {
       resource: container,
       isContainer: true,
       context,
-      resourceLogic: { containerHasIndexDocument: () => true },
+      resourceLogic: { containerHasIndexDocument: () => true, getContainerMembers: () => [] },
       openPane,
       isCurrent: () => true
     })
@@ -83,6 +80,69 @@ describe('loadResourcePaneMenuItems', () => {
     const event = new Event('click')
     items[0].action(event)
     expect(openPane).toHaveBeenCalledWith(sym('https://pod.example/contacts/index.ttl#this'), 'contact', event)
+  })
+
+  it('discovers the schedule pane from the loaded details event type', async () => {
+    const type = sym('http://www.w3.org/1999/02/22-rdf-syntax-ns#type')
+    const schedulableEvent = sym('http://www.w3.org/ns/pim/schedule#SchedulableEvent')
+    const schedule = { ...pane('schedule'), label: (subject, context) =>
+      context.session.store.holds(subject, type, schedulableEvent) ? 'Schedule' : null }
+    const panes = [schedule]
+    solidUi.getRelevantPanes.mockImplementation(async (subject, context) => panes.filter(pane => pane.label(subject, context)))
+    const context = makeContext(panes)
+    const container = sym('https://pod.example/schedules/')
+    const details = sym(`${container.uri}details.ttl`)
+    const eventSubject = sym(`${details.uri}#event`)
+    context.session.store.fetcher.load.mockImplementation(async document => {
+      if (document.sameTerm(details)) {
+        context.session.store.add(eventSubject, type, schedulableEvent, details)
+      }
+    })
+    const openPane = vi.fn()
+
+    const items = await loadResourcePaneMenuItems({
+      resource: container,
+      isContainer: true,
+      context,
+      resourceLogic: {
+        containerHasIndexDocument: () => false,
+        getContainerMembers: () => [details]
+      },
+      openPane,
+      isCurrent: () => true
+    })
+
+    expect(items.map(item => item.key)).toEqual(['schedule'])
+    expect(context.session.store.fetcher.load).toHaveBeenCalledWith(details)
+    items[0].action(new Event('click'))
+    expect(openPane).toHaveBeenCalledWith(
+      eventSubject,
+      'schedule',
+      expect.any(Event)
+    )
+  })
+
+  it.each(['index', 'plain-details'])('keeps the %s menu subject when a details document exists', async mode => {
+    const folder = { ...pane('folder'), label: subject => subject.uri.endsWith('/') ? 'Folder' : null }
+    const indexed = { ...pane('indexed'), label: subject => subject.uri.endsWith('#this') ? 'Indexed' : null }
+    const panes = [indexed, folder]
+    solidUi.getRelevantPanes.mockImplementation(async subject => panes.filter(pane => pane.label(subject)))
+    const context = makeContext(panes)
+    const container = sym('https://pod.example/app/')
+    const details = sym(`${container.uri}details.ttl`)
+    const openPane = vi.fn()
+    const items = await loadResourcePaneMenuItems({
+      resource: container,
+      isContainer: true,
+      context,
+      resourceLogic: { containerHasIndexDocument: () => mode === 'index', getContainerMembers: () => [details] },
+      openPane,
+      isCurrent: () => true
+    })
+
+    items[0].action(new Event('click'))
+    expect(openPane).toHaveBeenCalledWith(mode === 'index' ? sym(`${container.uri}index.ttl#this`) : container, mode === 'index' ? 'indexed' : 'folder', expect.any(Event))
+    if (mode === 'index') expect(context.session.store.fetcher.load).not.toHaveBeenCalledWith(details)
   })
 
   it('preserves shared container panes and maps only the primary indexed pane to the application', async () => {
@@ -101,7 +161,7 @@ describe('loadResourcePaneMenuItems', () => {
       resource: container,
       isContainer: true,
       context: makeContext(panes),
-      resourceLogic: { containerHasIndexDocument: () => true },
+      resourceLogic: { containerHasIndexDocument: () => true, getContainerMembers: () => [] },
       openPane,
       isCurrent: () => true
     })

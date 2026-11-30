@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it, vi } from 'vitest'
-import { namedNode } from 'rdflib'
+import { graph, namedNode } from 'rdflib'
 import type { DataBrowserContext, PaneDefinition } from 'pane-registry'
 import FolderPaneView from '../src/components/folder-pane-view/FolderPaneView'
 
@@ -39,5 +39,175 @@ describe('folder pane creation navigation', () => {
 
     expect(render).toHaveBeenCalledWith(createdSubject, context)
     expect(render.mock.calls[0][0].uri).toBe(createdSubject.uri)
+  })
+
+  it('resolves a selected schedule container after loading its members', async () => {
+    const view = new FolderPaneView()
+    const container = namedNode('https://pod.example/schedule/')
+    const details = namedNode(`${container.uri}details.ttl`)
+    const eventSubject = namedNode(`${details.uri}#event`)
+    const store = graph()
+    let loaded = false
+    const resourceLogic = {
+      isContainer: (resource: typeof container) => resource.uri.endsWith('/'),
+      containerHasIndexDocument: () => false,
+      getContainerMembers: () => loaded ? [details] : []
+    }
+    view.browserContext = {
+      session: { store, logic: { resource: resourceLogic } }
+    } as unknown as DataBrowserContext
+    view.subject = namedNode('https://pod.example/')
+    const target = document.createElement('div')
+    Object.defineProperty(view, 'resourceTarget', { get: () => target })
+    view['loadResource'] = vi.fn(async resource => {
+      if (resource.sameTerm(container)) loaded = true
+      if (resource.sameTerm(details)) {
+        store.add(eventSubject, namedNode('http://www.w3.org/1999/02/22-rdf-syntax-ns#type'), namedNode('http://www.w3.org/ns/pim/schedule#SchedulableEvent'), details)
+      }
+    })
+    const render = vi.fn<typeof view['renderExplorerInto']>(async () => {})
+    view['renderExplorerInto'] = render
+
+    view['handleResourceSelected'](new CustomEvent('resource-selected', { detail: { resource: container } }))
+
+    await vi.waitFor(() => expect(render).toHaveBeenCalled())
+    expect(render.mock.calls[0][1].sameTerm(eventSubject)).toBe(true)
+    expect(render.mock.calls[0][2]).toBeUndefined()
+  })
+
+  it('checks a standalone container for an application after loading it', async () => {
+    const view = new FolderPaneView()
+    const container = namedNode('https://pod.example/schedule/')
+    const details = namedNode(`${container.uri}details.ttl`)
+    const store = graph()
+    view.subject = container
+    view.browserContext = {
+      session: {
+        store,
+        logic: { resource: { containerHasIndexDocument: () => false, getContainerMembers: () => [details] } }
+      }
+    } as unknown as DataBrowserContext
+    view['loadResource'] = vi.fn(async () => {})
+    const show = vi.fn<typeof view['showSubject']>()
+    view['showSubject'] = show
+
+    await view['showInitialContainer'](container)
+
+    expect(show).toHaveBeenCalledWith(container)
+  })
+
+  it('still opens a selected ordinary folder as a listing', async () => {
+    const view = new FolderPaneView()
+    const container = namedNode('https://pod.example/notes/')
+    view.subject = namedNode('https://pod.example/')
+    view.browserContext = {
+      session: {
+        store: graph(),
+        logic: { resource: {
+          isContainer: () => true,
+          containerHasIndexDocument: () => false,
+          getContainerMembers: () => []
+        } }
+      }
+    } as unknown as DataBrowserContext
+    Object.defineProperty(view, 'resourceTarget', { get: () => document.createElement('div') })
+    view['loadResource'] = vi.fn(async () => {})
+    const render = vi.fn<typeof view['renderContainerView']>()
+    view['renderContainerView'] = render
+
+    view['handleResourceSelected'](new CustomEvent('resource-selected', { detail: { resource: container } }))
+
+    await vi.waitFor(() => expect(render).toHaveBeenCalledWith(container))
+  })
+
+  it('reports an unreadable details document instead of displaying an empty folder', async () => {
+    const view = new FolderPaneView()
+    const container = namedNode('https://pod.example/schedule/')
+    const details = namedNode(`${container.uri}details.ttl`)
+    view.subject = namedNode('https://pod.example/')
+    view.browserContext = {
+      session: { store: graph(), logic: { resource: {
+        isContainer: () => true,
+        containerHasIndexDocument: () => false,
+        getContainerMembers: () => [details]
+      } } }
+    } as unknown as DataBrowserContext
+    Object.defineProperty(view, 'resourceTarget', { get: () => document.createElement('div') })
+    view['loadResource'] = vi.fn(async resource => {
+      if (resource.sameTerm(details)) throw new Error('details unavailable')
+    })
+    const showError = vi.fn<typeof view['showContentError']>()
+    const renderFolder = vi.fn<typeof view['renderContainerView']>()
+    view['showContentError'] = showError
+    view['renderContainerView'] = renderFolder
+
+    view['handleResourceSelected'](new CustomEvent('resource-selected', { detail: { resource: container } }))
+
+    await vi.waitFor(() => expect(showError).toHaveBeenCalledWith({
+      title: 'Unable to load this folder',
+      message: 'The details document could not be loaded. Try again.'
+    }))
+    expect(renderFolder).not.toHaveBeenCalled()
+  })
+
+  it.each(['index', 'plain-details', 'explicit-folder'])('preserves %s routing when details.ttl exists', async mode => {
+    const view = new FolderPaneView()
+    const container = namedNode('https://pod.example/app/')
+    const details = namedNode(`${container.uri}details.ttl`)
+    const index = namedNode(`${container.uri}index.ttl#this`)
+    const store = graph()
+    store.add(namedNode(`${details.uri}#event`), namedNode('https://example.test/p'), namedNode('https://example.test/o'), details)
+    if (mode === 'plain-details') store.removeMany(namedNode(`${details.uri}#event`), undefined, undefined, details)
+    view.subject = namedNode('https://pod.example/')
+    view.browserContext = {
+      session: { store, logic: { resource: {
+        isContainer: () => true,
+        containerHasIndexDocument: () => mode === 'index',
+        getContainerMembers: () => [details]
+      } } }
+    } as unknown as DataBrowserContext
+    Object.defineProperty(view, 'resourceTarget', { get: () => document.createElement('div') })
+    const load = vi.fn(async (resource: typeof container) => {
+      if (mode === 'index' && resource.sameTerm(index.doc())) throw new Error('index unavailable')
+    })
+    view['loadResource'] = load
+    const renderExplorer = vi.fn<typeof view['renderExplorerInto']>(async () => {})
+    const renderFolder = vi.fn<typeof view['renderContainerView']>()
+    view['renderExplorerInto'] = renderExplorer
+    view['renderContainerView'] = renderFolder
+
+    view['showSubject'](container, mode === 'explicit-folder' ? { name: 'folder' } as PaneDefinition : undefined)
+
+    if (mode === 'index') {
+      await vi.waitFor(() => expect(renderExplorer).toHaveBeenCalled())
+      expect(renderExplorer.mock.calls[0][1].sameTerm(index)).toBe(true)
+      expect(load).not.toHaveBeenCalledWith(details, false)
+    } else {
+      await vi.waitFor(() => expect(renderFolder).toHaveBeenCalledWith(container))
+      if (mode === 'explicit-folder') expect(load).not.toHaveBeenCalledWith(details, false)
+    }
+  })
+
+  it('keeps an explicitly requested index even when its listing omits it', async () => {
+    const view = new FolderPaneView()
+    const container = namedNode('https://pod.example/app/')
+    const index = namedNode(`${container.uri}index.ttl#this`)
+    view.subject = namedNode('https://pod.example/')
+    view.browserContext = {
+      session: { store: graph(), logic: { resource: {
+        isContainer: () => true,
+        containerHasIndexDocument: () => false,
+        getContainerMembers: () => [namedNode(`${container.uri}details.ttl`)]
+      } } }
+    } as unknown as DataBrowserContext
+    Object.defineProperty(view, 'resourceTarget', { get: () => document.createElement('div') })
+    view['loadResource'] = vi.fn(async () => {})
+    const render = vi.fn<typeof view['renderExplorerInto']>(async () => {})
+    view['renderExplorerInto'] = render
+
+    view['showSubject'](index)
+
+    await vi.waitFor(() => expect(render).toHaveBeenCalled())
+    expect(render.mock.calls[0][1].sameTerm(index)).toBe(true)
   })
 })

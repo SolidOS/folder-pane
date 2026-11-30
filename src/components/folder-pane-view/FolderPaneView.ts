@@ -17,7 +17,7 @@ import 'solid-ui/components/error-state'
 import 'solid-ui/components/file-explorer-header'
 import type FolderPaneContainer from '../folder-pane-container/FolderPaneContainer'
 import '~icons/lucide/chevron-left'
-import { getIndexedApplicationSubject, getIndexedContainer, isAccessDeniedError, isContainerResource, isJavaScriptFile, type FolderPaneResourceLogic } from '../../helpers'
+import { getApplicationSubject, getIndexedContainer, isAccessDeniedError, isContainerResource, isJavaScriptFile, type FolderPaneResourceLogic } from '../../helpers'
 import { invalidateRenderRequest, isCurrentRenderRequest, type RenderRequest } from './renderRequest'
 import FolderPaneCreateDialog from '../folder-pane-storage-header/FolderPaneCreateDialog'
 import { getPaneLabel } from '../../helpers'
@@ -774,7 +774,7 @@ export default class FolderPaneView extends WebComponent {
     this.sidebar?.refreshResources?.()
     this.requestUpdate()
     if (!this.selectedResource) {
-      if (this.resourceLogic.containerHasIndexDocument(subject)) {
+      if (getApplicationSubject(subject, this.resourceLogic)) {
         this.showSubject(subject)
       } else {
         this.selectedResource = subject
@@ -889,7 +889,7 @@ export default class FolderPaneView extends WebComponent {
     pane?: PaneDefinition,
     indexRequested = false,
     retryFailed = false,
-    forceContainer = false
+    forceContainer: boolean | 'selection' = false
   ) {
     const renderGeneration = ++this.renderGeneration
 
@@ -917,7 +917,8 @@ export default class FolderPaneView extends WebComponent {
         this.subject?.sameTerm(selectedResource) &&
         !pane &&
         !indexRequested &&
-        isContainerResource(selectedResource, this.resourceLogic)
+        isContainerResource(selectedResource, this.resourceLogic) &&
+        !getApplicationSubject(selectedResource, this.resourceLogic)
       ) {
         this.renderContainerView(selectedResource)
         return
@@ -951,7 +952,11 @@ export default class FolderPaneView extends WebComponent {
         if (!isCurrentSelection(selectedResource)) return
         this.sidebar?.refreshResources?.()
 
-        if (forceContainer) {
+        const application = !pane
+          ? getApplicationSubject(selectedResource, this.resourceLogic, indexRequested)
+          : undefined
+
+        if (forceContainer === true || (forceContainer === 'selection' && !application)) {
           this.renderContainerView(selectedResource)
           return
         }
@@ -961,14 +966,8 @@ export default class FolderPaneView extends WebComponent {
           return
         }
 
-        if (
-          !forceContainer &&
-          !pane &&
-          (indexRequested || this.resourceLogic.containerHasIndexDocument(selectedResource))
-        ) {
-          const applicationSubject = this.store.sym(
-            getIndexedApplicationSubject(selectedResource)
-          )
+        if (application) {
+          const applicationSubject = this.store.sym(application.uri)
           try {
             await this.loadResource(applicationSubject.doc(), retryFailed)
           } catch (error) {
@@ -977,12 +976,24 @@ export default class FolderPaneView extends WebComponent {
               this.renderAccessDeniedScreen()
               return
             }
-            log.error('Unable to load container index document: ' + error)
+            log.error('Unable to load container application document: ' + error)
+            if (application.verifySubject) {
+              this.showContentError({
+                title: 'Unable to load this folder',
+                message: 'The details document could not be loaded. Try again.'
+              })
+              return
+            }
           }
-          await this.renderExplorerInto(target, applicationSubject, pane, {
-            isCurrent: () => isCurrentSelection(selectedResource),
-            showHeader: false
-          })
+          if (!isCurrentSelection(selectedResource)) return
+          if (application.verifySubject && !this.store.holds(applicationSubject, undefined, undefined, applicationSubject.doc())) {
+            this.renderContainerView(selectedResource)
+          } else {
+            await this.renderExplorerInto(target, applicationSubject, pane, {
+              isCurrent: () => isCurrentSelection(selectedResource),
+              showHeader: false
+            })
+          }
           return
         }
 
@@ -1050,7 +1061,7 @@ export default class FolderPaneView extends WebComponent {
     resource: NamedNode,
     pane?: PaneDefinition,
     preserveSubject = false,
-    forceContainer = false
+    forceContainer: boolean | 'selection' = false
   ) {
     // `container/index.ttl#this` is rendered exactly like selecting its container,
     // so indexed panes never show the file-explorer header on either route.
@@ -1086,7 +1097,7 @@ export default class FolderPaneView extends WebComponent {
     this.searchQuery = ''
     const forceContainer = !!this.resourceLogic?.isContainer(resource) &&
       !this.resourceLogic?.containerHasIndexDocument(resource)
-    this.showSubject(resource, undefined, false, forceContainer)
+    this.showSubject(resource, undefined, false, forceContainer ? 'selection' : false)
   }
 
   private handleResourceOpenPane = (event: CustomEvent<{ resource: NamedNode, paneName: string }>) => {

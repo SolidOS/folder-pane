@@ -98,10 +98,18 @@ function getIndexedContainer (resource: NamedNode): string | null {
   return match ? match[1] : null
 }
 
-function getIndexedApplicationSubject (container: NamedNode, paneName?: string): string {
-  return paneName?.toLowerCase() === 'schedule'
-    ? `${container.uri}details.ttl#event`
-    : `${container.uri}index.ttl#this`
+function getApplicationSubject (
+  container: NamedNode,
+  resourceLogic: Pick<FolderPaneResourceLogic, 'containerHasIndexDocument' | 'getContainerMembers'>,
+  indexRequested = false
+): { uri: string, verifySubject: boolean } | undefined {
+  const base = container.uri.endsWith('/') ? container.uri : `${container.uri}/`
+  if (indexRequested || resourceLogic.containerHasIndexDocument(container)) {
+    return { uri: `${base}index.ttl#this`, verifySubject: false }
+  }
+  if (resourceLogic.getContainerMembers(container).some(member => member.uri === `${base}details.ttl`)) {
+    return { uri: `${base}details.ttl#event`, verifySubject: true }
+  }
 }
 
 function getResourcesForContainer (container: NamedNode, resourceLogic: FolderPaneResourceLogic | null): ResourceMap {
@@ -134,7 +142,7 @@ export {
   getCreationPanes,
   getCreationDialogText,
   getContainerMemberCountLabel,
-  getIndexedApplicationSubject,
+  getApplicationSubject,
   getIndexedContainer,
   getPaneLabel,
   getResourceAccessState,
