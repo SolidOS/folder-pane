@@ -184,15 +184,16 @@ async function mintPaneInstance ({
         }
       })
       const location = response.headers.get('Location')
-      if (location) {
-        let serverAssignedUri: string
-        try {
-          serverAssignedUri = new URL(location, container.uri).href
-        } catch (error) {
-          throw new PaneMintError('The server returned an invalid container location.', error)
-        }
-        effectiveNewBase = serverAssignedUri.endsWith('/') ? serverAssignedUri : `${serverAssignedUri}/`
+      if (!location) {
+        throw new PaneMintError('The server did not provide a readable container location. The result is uncertain; refresh the folder before retrying.')
       }
+      let serverAssignedUri: string
+      try {
+        serverAssignedUri = new URL(location, container.uri).href
+      } catch (error) {
+        throw new PaneMintError('The server returned an invalid container location.', error)
+      }
+      effectiveNewBase = serverAssignedUri.endsWith('/') ? serverAssignedUri : `${serverAssignedUri}/`
     } catch (error) {
       if (error instanceof PaneMintError) {
         setMintStatus(statusArea, 'error', `Unable to create ${noun} "${name}": ${error.message}`)
