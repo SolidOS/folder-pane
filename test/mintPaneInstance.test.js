@@ -47,7 +47,12 @@ const context = {
   session: {
     store: {
       sym,
-      fetcher: { webOperation: vi.fn(async () => new Response(null, { status: 201 })) }
+      fetcher: {
+        webOperation: vi.fn(async (_method, uri, options) => new Response(null, {
+          status: 201,
+          headers: { Location: new URL(options.headers.Slug, uri).href }
+        }))
+      }
     }
   }
 }
@@ -170,7 +175,10 @@ describe('mintPaneInstance', () => {
   it('encodes Unicode creation names in the container Slug header', async () => {
     const { dom, statusArea } = setup()
     const fetcher = {
-      webOperation: vi.fn(async () => new Response(null, { status: 201 }))
+      webOperation: vi.fn(async (_method, uri, options) => new Response(null, {
+        status: 201,
+        headers: { Location: new URL(options.headers.Slug, uri).href }
+      }))
     }
     const unicodeContext = { session: { store: { sym, fetcher } } }
     const mintNew = vi.fn(async (_context, options) => ({ ...options, newInstance: sym(`${options.newBase}index.ttl#this`) }))

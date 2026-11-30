@@ -210,4 +210,83 @@ describe('folder pane creation navigation', () => {
     await vi.waitFor(() => expect(render).toHaveBeenCalled())
     expect(render.mock.calls[0][1].sameTerm(index)).toBe(true)
   })
+
+  it('refreshes the active container when a nested selected file changes', () => {
+    const view = new FolderPaneView()
+    const store = graph()
+    const root = namedNode('https://pod.example/')
+    const container = namedNode(`${root.uri}nested/`)
+    const file = namedNode(`${container.uri}note.txt`)
+    const refreshResources = vi.fn()
+    const refresh = vi.fn()
+    const target = document.createElement('div')
+    const containerView = document.createElement('folder-pane-container') as HTMLElement & {
+      refresh: (reloadFromServer?: boolean) => Promise<void>
+    }
+    containerView.refresh = refresh
+    target.appendChild(containerView)
+    view.subject = root
+    view.selectedResource = file
+    view.browserContext = {
+      session: {
+        store,
+        logic: { resource: { isContainer: () => false } }
+      }
+    } as unknown as DataBrowserContext
+    Object.defineProperty(view, 'isConnected', { value: true })
+    Object.defineProperty(view, 'resourceTarget', { get: () => target })
+    Object.defineProperty(view, 'sidebar', { get: () => ({ refreshResources }) })
+
+    view['handleDownstreamChange']({ store, subject: container })
+
+    expect(refreshResources).toHaveBeenCalledWith(container)
+    expect(refresh).toHaveBeenCalledWith(false)
+  })
+
+  it('shares updater callbacks and stops notifying disconnected views', () => {
+    const store = graph()
+    const container = namedNode('https://pod.example/nested/')
+    const listeners: Array<() => void> = []
+    const addDownstreamChangeListener = vi.fn((_container, listener: () => void) => {
+      listeners.push(listener)
+    })
+    Object.defineProperty(store, 'updater', {
+      value: { addDownstreamChangeListener },
+      configurable: true
+    })
+    const firstView = new FolderPaneView()
+    const secondView = new FolderPaneView()
+    const firstRefresh = vi.fn()
+    const secondRefresh = vi.fn()
+    const context = {
+      session: {
+        store,
+        logic: { resource: { isContainer: () => false, fetchMetadata: vi.fn().mockResolvedValue({ access: { canEdit: false } }) } }
+      }
+    } as unknown as DataBrowserContext
+
+    for (const [view, refreshResources] of [[firstView, firstRefresh], [secondView, secondRefresh]] as const) {
+      view.subject = namedNode('https://pod.example/')
+      view.selectedResource = namedNode(`${container.uri}note.txt`)
+      view.browserContext = context
+      Object.defineProperty(view, 'isConnected', { value: true })
+      Object.defineProperty(view, 'sidebar', { get: () => ({ refreshResources }) })
+      view['updated'](new Map([['selectedResource', undefined]]) as never)
+    }
+
+    expect(addDownstreamChangeListener).toHaveBeenCalledTimes(1)
+    expect(listeners).toHaveLength(1)
+
+    listeners[0]()
+    expect(firstRefresh).toHaveBeenCalledTimes(1)
+    expect(secondRefresh).toHaveBeenCalledTimes(1)
+
+    firstView['disconnectedCallback']()
+    firstRefresh.mockClear()
+    secondRefresh.mockClear()
+    listeners[0]()
+
+    expect(firstRefresh).not.toHaveBeenCalled()
+    expect(secondRefresh).toHaveBeenCalledTimes(1)
+  })
 })

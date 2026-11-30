@@ -47,10 +47,16 @@ type ContentError = {
 }
 
 type DownstreamChangeDetail = {
-  token: string
   store: object
   subject: NamedNode
 }
+
+type DownstreamRegistration = {
+  container: NamedNode
+  views: Set<FolderPaneView>
+}
+
+const downstreamRegistrations = new WeakMap<object, Map<string, DownstreamRegistration>>()
 
 export const DEFAULT_SIDEBAR_WIDTH = 256
 export const MIN_SIDEBAR_WIDTH = 180
@@ -126,8 +132,7 @@ export default class FolderPaneView extends WebComponent {
 
   private initialLoadGeneration = 0
   private renderGeneration = 0
-  private readonly downstreamListenerToken = `folder-pane-${Math.random().toString(36).slice(2)}`
-  private downstreamSubscriptions: Array<{ store: object, uri: string }> = []
+  private downstreamSubscriptions = new Set<DownstreamRegistration>()
   private permissionGeneration = 0
   private permissionRequest: { containerUri: string, resourceLogic: unknown } | undefined
   private creationInFlight = false
@@ -173,7 +178,6 @@ export default class FolderPaneView extends WebComponent {
     this.addEventListener('folder-pane-upload-rejected', this.handleUploadRejected)
     this.addEventListener('resource-open-pane', this.handleResourceOpenPane as EventListener)
     this.ownerDocument.addEventListener('solid-resource-deleted', this.handleResourceDeleted)
-    this.ownerDocument.addEventListener('folder-pane-downstream-change', this.handleDownstreamChange)
     if (!this.authListenersAttached) {
       authSession.events.on('login', this.handleAuthChange)
       authSession.events.on('logout', this.handleAuthChange)
@@ -195,7 +199,10 @@ export default class FolderPaneView extends WebComponent {
     this.removeEventListener('folder-pane-upload-rejected', this.handleUploadRejected)
     this.removeEventListener('resource-open-pane', this.handleResourceOpenPane as EventListener)
     this.ownerDocument.removeEventListener('solid-resource-deleted', this.handleResourceDeleted)
-    this.ownerDocument.removeEventListener('folder-pane-downstream-change', this.handleDownstreamChange)
+    for (const subscription of this.downstreamSubscriptions) {
+      subscription.views.delete(this)
+    }
+    this.downstreamSubscriptions.clear()
     if (this.authListenersAttached) {
       authSession.events.off('login', this.handleAuthChange)
       authSession.events.off('logout', this.handleAuthChange)
@@ -256,17 +263,17 @@ export default class FolderPaneView extends WebComponent {
     this.requestUpdate()
   }
 
-  private handleDownstreamChange = (event: Event) => {
-    const detail = (event as CustomEvent<DownstreamChangeDetail>).detail
+  private handleDownstreamChange = (detail: DownstreamChangeDetail) => {
+    const activeContainer = this.getActiveContainer()
     if (
-      detail?.token !== this.downstreamListenerToken ||
+      !detail ||
       !this.isConnected ||
       this.store !== detail.store ||
       this.creationInFlight ||
-      (!this.subject?.sameTerm(detail.subject) && !this.selectedResource?.sameTerm(detail.subject))
+      activeContainer?.sameTerm(detail.subject) !== true
     ) return
 
-    this.sidebar?.refreshResources?.(detail.subject)
+    this.sidebar?.refreshResources?.(activeContainer)
     const containerView = this.resourceTarget?.querySelector('folder-pane-container') as
       (HTMLElement & { refresh?: (reloadFromServer?: boolean) => Promise<void> }) | null
     void containerView?.refresh?.(false)
@@ -275,18 +282,24 @@ export default class FolderPaneView extends WebComponent {
   private subscribeToContainerChanges (container = this.subject) {
     const store = this.store
     if (!store || !container) return
-    if (this.downstreamSubscriptions.some(subscription =>
-      subscription.store === store && subscription.uri === container.uri
-    )) return
-
-    this.downstreamSubscriptions.push({ store, uri: container.uri })
-    const ownerDocument = this.ownerDocument
-    const token = this.downstreamListenerToken
-    store.updater.addDownstreamChangeListener(container, () => {
-      ownerDocument.dispatchEvent(new CustomEvent<DownstreamChangeDetail>('folder-pane-downstream-change', {
-        detail: { token, store, subject: container }
-      }))
-    })
+    const updater = store.updater
+    if (!updater) return
+    let registrations = downstreamRegistrations.get(store)
+    if (!registrations) {
+      registrations = new Map()
+      downstreamRegistrations.set(store, registrations)
+    }
+    let registration = registrations.get(container.uri)
+    if (!registration) {
+      registration = { container, views: new Set() }
+      registrations.set(container.uri, registration)
+      updater.addDownstreamChangeListener(container, () => {
+        const detail = { store, subject: container }
+        for (const view of registration!.views) view.handleDownstreamChange(detail)
+      })
+    }
+    registration.views.add(this)
+    this.downstreamSubscriptions.add(registration)
   }
 
   private handleCreatePane = async (event: Event) => {
@@ -480,7 +493,8 @@ export default class FolderPaneView extends WebComponent {
     }
 
     if (changedProperties.has('selectedResource')) {
-      if (this.selectedResource) this.subscribeToContainerChanges(this.selectedResource)
+      const activeContainer = this.getActiveContainer()
+      if (activeContainer) this.subscribeToContainerChanges(activeContainer)
     }
 
     if (changedProperties.has('fullView') && changedProperties.get('fullView') !== undefined) {
@@ -1347,12 +1361,16 @@ export default class FolderPaneView extends WebComponent {
   }
 
   private renderStorageHeader () {
+    const displayedResource = this.displayedResource
+    const breadcrumbResource = displayedResource && getIndexedContainer(displayedResource)
+      ? this.getActiveContainer()
+      : displayedResource
     return html`
       <folder-pane-storage-header
         .subject=${this.subject}
         .breadcrumbRoot=${this.standaloneBreadcrumbRoot}
         .selectedResource=${this.getActiveContainer()}
-        .breadcrumbResource=${this.displayedResource}
+        .breadcrumbResource=${breadcrumbResource}
         .browserContext=${this.browserContext}
         .paneList=${this.browserContext?.session.paneRegistry.list ?? []}
         .view=${this.containerView}
