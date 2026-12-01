@@ -184,6 +184,8 @@ export default class FolderPaneView extends WebComponent {
       this.authListenersAttached = true
     }
     if (this.subject) this.subscribeToContainerChanges()
+    const activeContainer = this.getActiveContainer()
+    if (activeContainer) this.subscribeToContainerChanges(activeContainer)
   }
 
   disconnectedCallback () {
@@ -270,10 +272,12 @@ export default class FolderPaneView extends WebComponent {
       !this.isConnected ||
       this.store !== detail.store ||
       this.creationInFlight ||
-      activeContainer?.sameTerm(detail.subject) !== true
+      (activeContainer?.sameTerm(detail.subject) !== true &&
+        this.subject?.sameTerm(detail.subject) !== true)
     ) return
 
-    this.sidebar?.refreshResources?.(activeContainer)
+    this.sidebar?.refreshResources?.(detail.subject)
+    if (activeContainer?.sameTerm(detail.subject) !== true) return
     const containerView = this.resourceTarget?.querySelector('folder-pane-container') as
       (HTMLElement & { refresh?: (reloadFromServer?: boolean) => Promise<void> }) | null
     void containerView?.refresh?.(false)
