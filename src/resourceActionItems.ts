@@ -2,14 +2,14 @@ import type { DataBrowserContext, PaneDefinition } from 'pane-registry'
 import type { NamedNode } from 'rdflib'
 import { getPreferredPane, getRelevantPanes, preparePaneMenuItems } from 'solid-ui'
 import type { PaneMenuItem, PaneMenuPane } from 'solid-ui'
-import { getIndexedApplicationSubject, type FolderPaneResourceLogic } from './helpers'
+import { getApplicationSubject, type FolderPaneResourceLogic } from './helpers'
 import * as debug from './debug'
 
 export type ResourcePaneMenuOptions = {
   resource: NamedNode
   isContainer: boolean
   context: DataBrowserContext
-  resourceLogic?: Pick<FolderPaneResourceLogic, 'containerHasIndexDocument'> | null
+  resourceLogic?: Pick<FolderPaneResourceLogic, 'containerHasIndexDocument' | 'getContainerMembers'> | null
   openPane: (subject: NamedNode, paneName: string, event: Event) => void
   isCurrent: () => boolean
 }
@@ -32,12 +32,19 @@ export async function loadResourcePaneMenuItems (
   if (!isCurrent()) return undefined
 
   let paneSubject = resource
-  if (options.isContainer && options.resourceLogic?.containerHasIndexDocument(resource)) {
-    paneSubject = store.sym(getIndexedApplicationSubject(resource))
+  const application = options.isContainer && options.resourceLogic
+    ? getApplicationSubject(resource, options.resourceLogic)
+    : undefined
+  if (application) {
+    const applicationSubject = store.sym(application.uri)
     try {
-      await store.fetcher.load(paneSubject.doc())
+      await store.fetcher.load(applicationSubject.doc())
+      if (!application.verifySubject || store.findTypeURIs(applicationSubject)['http://www.w3.org/ns/pim/schedule#SchedulableEvent']) {
+        paneSubject = applicationSubject
+      }
     } catch (error) {
-      debug.warn('Unable to preload index document for folder-pane action menu', error)
+      debug.warn('Unable to preload application document for folder-pane action menu', error)
+      if (!application.verifySubject) paneSubject = applicationSubject
     }
     if (!isCurrent()) return undefined
   }

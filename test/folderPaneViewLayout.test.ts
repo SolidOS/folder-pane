@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { namedNode } from 'rdflib'
+import { graph, namedNode } from 'rdflib'
+import { render } from 'lit'
+import type { DataBrowserContext } from 'pane-registry'
 import FolderPaneView, {
   clampSidebarWidth,
   DEFAULT_SIDEBAR_WIDTH,
@@ -51,6 +53,7 @@ describe('folder pane layout state', () => {
     expect(view.querySelector('folder-pane-sidebar')).toBeNull()
     expect(view.querySelector('.folder-pane-sidebar-resizer')).toBeNull()
     expect(view.querySelector('solid-ui-file-explorer-header')).toBeNull()
+    expect(header.renderRoot.querySelector('.folder-pane-storage-header-view-controls')).toBeTruthy()
     expect(view.querySelector('.folder-pane-status')).toBeTruthy()
 
     header.dispatchEvent(new CustomEvent('folder-pane-change-view', {
@@ -116,7 +119,60 @@ describe('folder pane layout state', () => {
     expect(root.querySelector('.folder-pane-storage-header-breadcrumbs .separator')).toBeNull()
   })
 
-  it('labels a non-root breadcrumb root by its container name', async () => {
+  it('keeps the breadcrumb resource separate from the storage action target', async () => {
+    const header = document.createElement('folder-pane-storage-header') as
+      HTMLElement & {
+        subject: ReturnType<typeof namedNode>
+        breadcrumbRoot: ReturnType<typeof namedNode>
+        selectedResource: ReturnType<typeof namedNode>
+        breadcrumbResource: ReturnType<typeof namedNode>
+        updateComplete: Promise<void>
+        renderRoot: ParentNode
+      }
+    const rootResource = namedNode('https://pod.example/data/sharon/human-readable/')
+    const fileResource = namedNode(`${rootResource.value}notes.html`)
+    header.subject = rootResource
+    header.breadcrumbRoot = rootResource
+    header.selectedResource = rootResource
+    header.breadcrumbResource = fileResource
+    document.body.append(header)
+    await header.updateComplete
+
+    const breadcrumbs = Array.from(header.renderRoot.querySelectorAll('.folder-pane-storage-header-breadcrumbs li'))
+    expect(breadcrumbs.at(-1)?.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('notes.html')
+    expect(header.selectedResource.sameTerm(rootResource)).toBe(true)
+  })
+
+  it('targets displayed files in the storage menu while Add uses their parent folder', async () => {
+    const root = namedNode('https://pod.example/data/')
+    const file = namedNode(`${root.uri}notes.html`)
+    const view = new FolderPaneView()
+    view.subject = root
+    view.selectedResource = file
+    const store = graph()
+    const resourceLogic = {
+      isContainer: (resource: typeof root) => resource.uri.endsWith('/'),
+      fetchMetadata: vi.fn(async () => ({ access: { canEdit: true, canManageAccess: true } }))
+    }
+    view.browserContext = {
+      session: { store, logic: { resource: resourceLogic }, paneRegistry: { list: [] } }
+    } as unknown as DataBrowserContext
+
+    const host = document.createElement('div')
+    document.body.append(host)
+    render(view['renderStorageHeader'](), host)
+    const header = host.querySelector('folder-pane-storage-header')!
+    await header.updateComplete
+
+    expect(view.getActiveContainer()?.sameTerm(root)).toBe(true)
+    expect(header.selectedResource?.sameTerm(file)).toBe(true)
+    expect(header.renderRoot.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('notes.html')
+    const menu = header.renderRoot.querySelector('solid-ui-resource-actions-menu')
+    expect(menu?.subjectUri).toBe(file.uri)
+    await vi.waitFor(() => expect(resourceLogic.fetchMetadata).toHaveBeenCalledWith(file))
+  })
+
+  it('labels a named subject breadcrumb root by its container name', async () => {
     const header = document.createElement('folder-pane-storage-header') as
       HTMLElement & {
         subject: ReturnType<typeof namedNode>
@@ -136,13 +192,25 @@ describe('folder pane layout state', () => {
     expect(breadcrumb?.textContent?.trim()).toBe('public')
   })
 
-  it('does not add a storage toolbar to standalone content that is not a container listing', async () => {
+  it('retains the same storage toolbar when standalone content switches panes', async () => {
     const view = document.createElement('folder-pane-view') as FolderPaneView
     view.fullView = true
     document.body.append(view)
     await view.updateComplete
 
-    expect(view.querySelector('folder-pane-storage-header')).toBeNull()
+    const header = view.querySelector('folder-pane-storage-header')
+    expect(header).not.toBeNull()
+    view['activePaneName'] = 'source'
+    view['showingContainer'] = false
+    await view.updateComplete
+    expect(view.querySelector('folder-pane-storage-header')).toBe(header)
+    expect(header?.renderRoot.querySelector('.folder-pane-storage-header-view-controls')).toBeNull()
+    view['activePaneName'] = 'folder'
+    view['showingContainer'] = true
+    await view.updateComplete
+    expect(view.querySelectorAll('folder-pane-storage-header')).toHaveLength(1)
+    expect(view.querySelector('folder-pane-storage-header')).toBe(header)
+    expect(header?.renderRoot.querySelector('.folder-pane-storage-header-view-controls')).toBeTruthy()
     expect(view.querySelector('folder-pane-sidebar')).toBeNull()
   })
 

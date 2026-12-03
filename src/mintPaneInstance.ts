@@ -30,6 +30,9 @@ export class PaneMintError extends Error {
   }
 }
 
+type MintNew = NonNullable<PaneDefinition['mintNew']>
+type MintNewResult = Awaited<ReturnType<MintNew>>
+
 function hasKnownDestinationConflict (context: DataBrowserContext, container: NamedNode, newBase: string): boolean {
   const store = context.session.store
   if (typeof store.each !== 'function') return false
@@ -50,6 +53,11 @@ function isExtensionlessSourceFile (pane: PaneDefinition, name: string): boolean
   const fileName = name.trim().split('/').pop() ?? ''
   const extensionStart = fileName.lastIndexOf('.')
   return extensionStart <= 0 || extensionStart === fileName.length - 1
+}
+
+function createsContainer (pane: PaneDefinition): boolean {
+  const name = pane.name?.toLowerCase()
+  return name !== 'folder' && name !== 'source' && name !== 'dokieli'
 }
 
 /**
@@ -119,6 +127,72 @@ function setMintStatus (
   return message
 }
 
+async function createPaneContainer (
+  context: DataBrowserContext,
+  container: NamedNode,
+  normalizedName: string,
+  allowReplacement: boolean
+): Promise<string> {
+  const response = await context.session.store.fetcher.webOperation('POST', container.uri, {
+    data: ' ',
+    contentType: 'text/turtle',
+    headers: {
+      Link: '<http://www.w3.org/ns/ldp#BasicContainer>; rel="type"',
+      Slug: `${encodeURIComponent(normalizedName)}/`
+    }
+  })
+  const location = response.headers.get('Location')
+  if (!location) {
+    throw new PaneMintError('The server did not provide a readable container location. The result is uncertain; refresh the folder before retrying.')
+  }
+
+  let assigned: URL
+  try {
+    assigned = new URL(location, container.uri)
+  } catch (error) {
+    throw new PaneMintError('The server returned an invalid container location.', error)
+  }
+
+  const parentUri = new URL(container.uri).href
+  const parentBase = parentUri.endsWith('/') ? parentUri : `${parentUri}/`
+  if (assigned.search || assigned.hash) {
+    throw new PaneMintError('The server returned an invalid container location. The result is uncertain; refresh the folder before retrying.')
+  }
+
+  const effectiveNewBase = assigned.href.endsWith('/') ? assigned.href : `${assigned.href}/`
+  const childPath = effectiveNewBase.startsWith(parentBase)
+    ? effectiveNewBase.slice(parentBase.length)
+    : ''
+  if (childPath.length <= 1 || childPath.slice(0, -1).includes('/')) {
+    throw new PaneMintError('The server returned a location outside the target folder. The result is uncertain; refresh the folder before retrying.')
+  }
+  if (!allowReplacement && hasKnownDestinationConflict(context, container, effectiveNewBase)) {
+    throw new PaneMintError('The server returned an existing container location. The result is uncertain; refresh the folder before retrying.')
+  }
+  return effectiveNewBase
+}
+
+async function mintWithTimeout (
+  pane: PaneDefinition,
+  context: DataBrowserContext,
+  options: Parameters<MintNew>[1],
+  timeoutMessage: string,
+  timeoutMs: number
+): Promise<MintNewResult | undefined> {
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  try {
+    const mintPromise = pane.mintNew!(context, options)
+    return await Promise.race([
+      mintPromise,
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs)
+      })
+    ])
+  } finally {
+    if (timeout) clearTimeout(timeout)
+  }
+}
+
 /**
  * Run a pane's mintNew with the pane-registry contract used by the legacy
  * newThingUI and the folder-pane prototype. `newInstance` is deliberately not
@@ -167,13 +241,26 @@ async function mintPaneInstance ({
     setMintStatus(statusArea, 'error', message)
     throw new PaneMintError(message)
   }
+  let effectiveNewBase = newBase
+  if (createsContainer(pane)) {
+    try {
+      effectiveNewBase = await createPaneContainer(context, container, normalizedName, allowReplacement)
+    } catch (error) {
+      if (error instanceof PaneMintError) {
+        setMintStatus(statusArea, 'error', `Unable to create ${noun} "${name}": ${error.message}`)
+        throw error
+      }
+      const reason = error instanceof Error ? error.message : String(error)
+      setMintStatus(statusArea, 'error', `Unable to create ${noun} "${name}": could not create its container: ${reason}`)
+      throw new PaneMintError(reason, error)
+    }
+  }
   const timeoutMessage = `The ${noun} pane did not finish creating the resource within ${mintTimeoutMs}ms. The result is uncertain; refresh the folder before retrying.`
-  let timeout: ReturnType<typeof setTimeout> | undefined
-  let result: Awaited<ReturnType<NonNullable<PaneDefinition['mintNew']>>> | undefined
+  let result: MintNewResult | undefined
   try {
     const mintOptions = {
       folder: container,
-      newBase,
+      newBase: effectiveNewBase,
       title: normalizedName,
       pane,
       noun,
@@ -183,19 +270,11 @@ async function mintPaneInstance ({
       iconEle: dom.createElement('img'),
       noIndexHTML: true
     }
-    const mintPromise = pane.mintNew(context, mintOptions)
-    result = await Promise.race([
-      mintPromise,
-      new Promise<never>((_, reject) => {
-        timeout = setTimeout(() => reject(new Error(timeoutMessage)), mintTimeoutMs)
-      })
-    ])
+    result = await mintWithTimeout(pane, context, mintOptions, timeoutMessage, mintTimeoutMs)
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     setMintStatus(statusArea, 'error', `Unable to create ${noun} "${name}": ${reason}`)
     throw new PaneMintError(reason, error)
-  } finally {
-    if (timeout) clearTimeout(timeout)
   }
 
   if (!result?.newInstance) {
@@ -211,9 +290,9 @@ async function mintPaneInstance ({
 
   const sym = (uri: string) => context.session.store.sym(uri)
   return {
-    newBase,
+    newBase: effectiveNewBase,
     newInstance: result.newInstance,
-    containedResource: getContainedResource(container, newBase, result.newInstance, sym)
+    containedResource: getContainedResource(container, effectiveNewBase, result.newInstance, sym)
   }
 }
 
