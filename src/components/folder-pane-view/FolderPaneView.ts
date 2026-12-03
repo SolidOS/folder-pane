@@ -1364,7 +1364,7 @@ export default class FolderPaneView extends WebComponent {
       <folder-pane-storage-header
         .subject=${this.subject}
         .breadcrumbRoot=${this.standaloneBreadcrumbRoot}
-        .selectedResource=${this.getActiveContainer()}
+        .selectedResource=${breadcrumbResource}
         .breadcrumbResource=${breadcrumbResource}
         .browserContext=${this.browserContext}
         .paneList=${this.browserContext?.session.paneRegistry.list ?? []}

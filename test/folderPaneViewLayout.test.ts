@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { namedNode } from 'rdflib'
+import { graph, namedNode } from 'rdflib'
+import { render } from 'lit'
+import type { DataBrowserContext } from 'pane-registry'
 import FolderPaneView, {
   clampSidebarWidth,
   DEFAULT_SIDEBAR_WIDTH,
@@ -139,6 +141,35 @@ describe('folder pane layout state', () => {
     const breadcrumbs = Array.from(header.renderRoot.querySelectorAll('.folder-pane-storage-header-breadcrumbs li'))
     expect(breadcrumbs.at(-1)?.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('notes.html')
     expect(header.selectedResource.sameTerm(rootResource)).toBe(true)
+  })
+
+  it('targets displayed files in the storage menu while Add uses their parent folder', async () => {
+    const root = namedNode('https://pod.example/data/')
+    const file = namedNode(`${root.uri}notes.html`)
+    const view = new FolderPaneView()
+    view.subject = root
+    view.selectedResource = file
+    const store = graph()
+    const resourceLogic = {
+      isContainer: (resource: typeof root) => resource.uri.endsWith('/'),
+      fetchMetadata: vi.fn(async () => ({ access: { canEdit: true, canManageAccess: true } }))
+    }
+    view.browserContext = {
+      session: { store, logic: { resource: resourceLogic }, paneRegistry: { list: [] } }
+    } as unknown as DataBrowserContext
+
+    const host = document.createElement('div')
+    document.body.append(host)
+    render(view['renderStorageHeader'](), host)
+    const header = host.querySelector('folder-pane-storage-header')!
+    await header.updateComplete
+
+    expect(view.getActiveContainer()?.sameTerm(root)).toBe(true)
+    expect(header.selectedResource?.sameTerm(file)).toBe(true)
+    expect(header.renderRoot.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('notes.html')
+    const menu = header.renderRoot.querySelector('solid-ui-resource-actions-menu')
+    expect(menu?.subjectUri).toBe(file.uri)
+    await vi.waitFor(() => expect(resourceLogic.fetchMetadata).toHaveBeenCalledWith(file))
   })
 
   it('labels a named subject breadcrumb root by its container name', async () => {

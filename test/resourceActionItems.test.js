@@ -122,7 +122,7 @@ describe('loadResourcePaneMenuItems', () => {
     )
   })
 
-  it.each(['index', 'plain-details'])('keeps the %s menu subject when a details document exists', async mode => {
+  it.each(['index', 'plain-details', 'untyped-event'])('keeps the %s menu subject when a details document exists', async mode => {
     const folder = { ...pane('folder'), label: subject => subject.uri.endsWith('/') ? 'Folder' : null }
     const indexed = { ...pane('indexed'), label: subject => subject.uri.endsWith('#this') ? 'Indexed' : null }
     const panes = [indexed, folder]
@@ -130,6 +130,9 @@ describe('loadResourcePaneMenuItems', () => {
     const context = makeContext(panes)
     const container = sym('https://pod.example/app/')
     const details = sym(`${container.uri}details.ttl`)
+    if (mode === 'untyped-event') {
+      context.session.store.add(sym(`${details.uri}#event`), sym('https://example.test/name'), 'Not a schedule', details)
+    }
     const openPane = vi.fn()
     const items = await loadResourcePaneMenuItems({
       resource: container,

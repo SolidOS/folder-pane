@@ -172,6 +172,48 @@ describe('mintPaneInstance', () => {
     expect(created.containedResource.uri).toBe('https://pod.example/storage/Tracker-1/')
   })
 
+  it.each([
+    ['missing', null],
+    ['parent', '.'],
+    ['ancestor', '/'],
+    ['empty child', 'https://pod.example/storage//'],
+    ['sibling', 'https://pod.example/other/'],
+    ['nested descendant', 'subfolder/child/'],
+    ['different origin', 'https://other.example/storage/Tracker/'],
+    ['query', 'Tracker/?version=1'],
+    ['fragment', 'Tracker/#item']
+  ])('does not mint when the server assigns a %s location', async (_label, location) => {
+    const { dom, statusArea } = setup()
+    const headers = location === null ? {} : { Location: location }
+    const fetcher = { webOperation: vi.fn(async () => new Response(null, { status: 201, headers })) }
+    const assignedContext = { session: { store: { sym, fetcher } } }
+    const mintNew = vi.fn()
+
+    await expect(mintPaneInstance({
+      context: assignedContext, container, pane: { name: 'issue', mintNew },
+      name: 'Tracker', noun: 'tracker', statusArea, dom
+    })).rejects.toThrow('result is uncertain')
+    expect(mintNew).not.toHaveBeenCalled()
+    expect(message(statusArea).dataset.status).toBe('error')
+  })
+
+  it('does not mint into a known existing server-assigned container', async () => {
+    const { dom, statusArea } = setup()
+    const fetcher = { webOperation: vi.fn(async () => new Response(null, {
+      status: 201, headers: { Location: 'Existing/' }
+    })) }
+    const assignedContext = {
+      session: { store: { sym, fetcher, each: () => [sym(`${container.uri}Existing/`)] } }
+    }
+    const mintNew = vi.fn()
+
+    await expect(mintPaneInstance({
+      context: assignedContext, container, pane: { name: 'issue', mintNew },
+      name: 'Tracker', noun: 'tracker', statusArea, dom
+    })).rejects.toThrow('existing container location')
+    expect(mintNew).not.toHaveBeenCalled()
+  })
+
   it('encodes Unicode creation names in the container Slug header', async () => {
     const { dom, statusArea } = setup()
     const fetcher = {
@@ -221,7 +263,7 @@ describe('mintPaneInstance', () => {
     }
 
     const mint = mintPaneInstance({ context, container, pane, name: 'People', noun: 'Address book', statusArea, dom })
-    await Promise.resolve()
+    await vi.waitFor(() => expect(resolveMint).toBeTypeOf('function'))
 
     expect(message(statusArea).textContent).toBe('Creating People Address book')
     expect(statusArea.dataset.status).toBe('progress')
