@@ -39,7 +39,7 @@ export async function loadResourcePaneMenuItems (
     const applicationSubject = store.sym(application.uri)
     try {
       await store.fetcher.load(applicationSubject.doc())
-      if (!application.verifySubject || store.holds(applicationSubject, undefined, undefined, applicationSubject.doc())) {
+      if (!application.verifySubject || store.findTypeURIs(applicationSubject)['http://www.w3.org/ns/pim/schedule#SchedulableEvent']) {
         paneSubject = applicationSubject
       }
     } catch (error) {

@@ -194,6 +194,12 @@ async function mintPaneInstance ({
         throw new PaneMintError('The server returned an invalid container location.', error)
       }
       effectiveNewBase = serverAssignedUri.endsWith('/') ? serverAssignedUri : `${serverAssignedUri}/`
+      const parentUri = new URL(container.uri).href
+      const parentBase = parentUri.endsWith('/') ? parentUri : `${parentUri}/`
+      if (parentBase.startsWith(effectiveNewBase) ||
+        (!allowReplacement && hasKnownDestinationConflict(context, container, effectiveNewBase))) {
+        throw new PaneMintError('The server returned an existing container location. The result is uncertain; refresh the folder before retrying.')
+      }
     } catch (error) {
       if (error instanceof PaneMintError) {
         setMintStatus(statusArea, 'error', `Unable to create ${noun} "${name}": ${error.message}`)
