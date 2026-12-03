@@ -6,6 +6,21 @@ import type { DataBrowserContext, PaneDefinition } from 'pane-registry'
 import FolderPaneView from '../src/components/folder-pane-view/FolderPaneView'
 
 describe('folder pane creation navigation', () => {
+  it('opens a direct file as a resource and uses its parent for creation', async () => {
+    const view = new FolderPaneView()
+    const file = namedNode('https://pod.example/notes/readme.txt')
+    view.subject = file
+    view.browserContext = {
+      session: { store: graph(), logic: { resource: { isContainer: () => false } } }
+    } as unknown as DataBrowserContext
+    view['loadResource'] = vi.fn(async () => {})
+    const show = vi.fn<typeof view['showSubject']>()
+    view['showSubject'] = show
+    await view['showInitialContainer'](file)
+    expect(show).toHaveBeenCalledWith(file)
+    expect(view.getActiveContainer()?.uri).toBe('https://pod.example/notes/')
+  })
+
   it('passes an indexed Pad subject unchanged to the created pane', () => {
     const view = new FolderPaneView()
     const createdSubject = namedNode('https://pod.example/pad/index.ttl#this')
@@ -150,7 +165,7 @@ describe('folder pane creation navigation', () => {
     expect(renderFolder).not.toHaveBeenCalled()
   })
 
-  it.each(['index', 'plain-details', 'explicit-folder'])('preserves %s routing when details.ttl exists', async mode => {
+  it.each(['index', 'plain-details', 'untyped-event', 'explicit-folder'])('preserves %s routing when details.ttl exists', async mode => {
     const view = new FolderPaneView()
     const container = namedNode('https://pod.example/app/')
     const details = namedNode(`${container.uri}details.ttl`)
