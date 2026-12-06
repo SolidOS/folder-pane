@@ -546,6 +546,7 @@ export default class FolderPaneView extends WebComponent {
   }
 
   private showContentError (error: ContentError, clearContent = true) {
+    this.contentBusy = false
     if (clearContent) this.resourceTarget?.replaceChildren()
     this.contentError = error
   }
@@ -1297,7 +1298,9 @@ export default class FolderPaneView extends WebComponent {
             ?aria-busy=${this.contentBusy}
             @resource-selected=${this.handleResourceSelected}
           ></div>
-          <div class="folder-pane-status" aria-live="polite" aria-atomic="true"></div>
+          <div class="folder-pane-status" aria-live="polite" aria-atomic="true">
+            ${this.contentBusy ? 'Loading content...' : nothing}
+          </div>
         </folder-pane-provider>
       `
     }
@@ -1370,7 +1373,9 @@ export default class FolderPaneView extends WebComponent {
               ?hidden=${!!this.contentError}
               ?aria-busy=${this.contentBusy}
             ></folder-pane-content>
-            <div class="folder-pane-status" aria-live="polite" aria-atomic="true"></div>
+            <div class="folder-pane-status" aria-live="polite" aria-atomic="true">
+              ${this.contentBusy ? 'Loading content...' : nothing}
+            </div>
           </div>
         </div>
       </folder-pane-provider>
