@@ -131,6 +131,9 @@ export default class FolderPaneView extends WebComponent {
   private accessor contentBusy = false
 
   @state()
+  private accessor contentAnnouncement = ''
+
+  @state()
   private accessor activePaneName: string | undefined = undefined
 
   @state()
@@ -919,6 +922,7 @@ export default class FolderPaneView extends WebComponent {
   ) {
     const renderGeneration = ++this.renderGeneration
     this.contentBusy = true
+    this.contentAnnouncement = ''
 
     try {
       const target = this.resourceTarget
@@ -1081,7 +1085,10 @@ export default class FolderPaneView extends WebComponent {
         this.renderExplorerError(selectedResource, 'Unable to display the selected resource.')
       }
     } finally {
-      if (renderGeneration === this.renderGeneration) this.contentBusy = false
+      if (renderGeneration === this.renderGeneration) {
+        this.contentBusy = false
+        if (!this.contentError) this.contentAnnouncement = 'Content loaded.'
+      }
     }
   }
 
@@ -1300,6 +1307,9 @@ export default class FolderPaneView extends WebComponent {
           ></div>
           <div class="folder-pane-status" aria-live="polite" aria-atomic="true">
             ${this.contentBusy ? 'Loading content...' : nothing}
+            ${this.contentAnnouncement
+              ? html`<span class="sr-only">${this.contentAnnouncement}</span>`
+              : nothing}
           </div>
         </folder-pane-provider>
       `
@@ -1375,6 +1385,9 @@ export default class FolderPaneView extends WebComponent {
             ></folder-pane-content>
             <div class="folder-pane-status" aria-live="polite" aria-atomic="true">
               ${this.contentBusy ? 'Loading content...' : nothing}
+              ${this.contentAnnouncement
+                ? html`<span class="sr-only">${this.contentAnnouncement}</span>`
+                : nothing}
             </div>
           </div>
         </div>
