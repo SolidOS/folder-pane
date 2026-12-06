@@ -128,6 +128,9 @@ export default class FolderPaneView extends WebComponent {
   private accessor showingContainer = false
 
   @state()
+  private accessor contentBusy = false
+
+  @state()
   private accessor activePaneName: string | undefined = undefined
 
   @state()
@@ -320,7 +323,7 @@ export default class FolderPaneView extends WebComponent {
     if (!container || !statusArea) return
     this.creationInFlight = true
     this.updateUploadAvailability()
-    const operationGeneration = ++this.renderGeneration
+    const dialogGeneration = this.renderGeneration
     const paneName = getPaneLabel(pane)
     const addButton = this.renderRoot
       .querySelector('folder-pane-storage-header')
@@ -341,12 +344,13 @@ export default class FolderPaneView extends WebComponent {
         return
       }
       if (!authn.currentUser()) return
-      if (operationGeneration !== this.renderGeneration ||
+      if (dialogGeneration !== this.renderGeneration ||
         this.getActiveContainer()?.sameTerm(container) !== true) return
       if (!isSafeCreationName(name)) {
         setMintStatus(statusArea, 'error', invalidCreationNameMessage)
         return
       }
+      const operationGeneration = ++this.renderGeneration
       this.clearContentForCreation()
       const created = await mintPaneInstance({
         context: this.browserContext!,
@@ -913,6 +917,7 @@ export default class FolderPaneView extends WebComponent {
     forceContainer: boolean | 'selection' = false
   ) {
     const renderGeneration = ++this.renderGeneration
+    this.contentBusy = true
 
     try {
       const target = this.resourceTarget
@@ -1074,6 +1079,8 @@ export default class FolderPaneView extends WebComponent {
         }
         this.renderExplorerError(selectedResource, 'Unable to display the selected resource.')
       }
+    } finally {
+      if (renderGeneration === this.renderGeneration) this.contentBusy = false
     }
   }
 
@@ -1287,9 +1294,10 @@ export default class FolderPaneView extends WebComponent {
           <div
             class="folder-pane-full-view"
             ?hidden=${!!this.contentError}
+            ?aria-busy=${this.contentBusy}
             @resource-selected=${this.handleResourceSelected}
           ></div>
-          <div class="folder-pane-status"></div>
+          <div class="folder-pane-status" aria-live="polite" aria-atomic="true"></div>
         </folder-pane-provider>
       `
     }
@@ -1358,8 +1366,11 @@ export default class FolderPaneView extends WebComponent {
           </div>
           <div class="folder-pane-content-column">
             ${this.renderContentError()}
-            <folder-pane-content ?hidden=${!!this.contentError}></folder-pane-content>
-            <div class="folder-pane-status"></div>
+            <folder-pane-content
+              ?hidden=${!!this.contentError}
+              ?aria-busy=${this.contentBusy}
+            ></folder-pane-content>
+            <div class="folder-pane-status" aria-live="polite" aria-atomic="true"></div>
           </div>
         </div>
       </folder-pane-provider>

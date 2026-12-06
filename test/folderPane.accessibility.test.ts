@@ -78,6 +78,16 @@ describe('Folder-pane accessibility', () => {
     await expectAxeClean(header)
   })
 
+  it('announces folder-pane status updates without changing the visual layout', async () => {
+    const view = document.createElement('folder-pane-view') as any
+    document.body.append(view)
+    await view.updateComplete
+
+    const status = view.querySelector('.folder-pane-status')!
+    expect(status.getAttribute('aria-live')).toBe('polite')
+    expect(status.getAttribute('aria-atomic')).toBe('true')
+  })
+
   it('keeps the sidebar accessible when collapsed', async () => {
     const sidebar = createSidebar()
     await sidebar.updateComplete
