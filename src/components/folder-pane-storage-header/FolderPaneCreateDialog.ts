@@ -1,5 +1,5 @@
 import { DialogComponent, customElement } from 'solid-ui'
-import { html } from 'lit'
+import { html, nothing } from 'lit'
 import { property, query, state } from 'lit/decorators.js'
 import { getCreationDialogText } from '../../helpers'
 import { invalidCreationNameMessage, isSafeCreationName } from '../../creationSafety'
@@ -35,6 +35,7 @@ export default class FolderPaneCreateDialog extends DialogComponent<string> {
 
     if (!isSafeCreationName(name)) {
       this.validationMessage = invalidCreationNameMessage
+      this.nameInput?.focus()
       return
     }
 
@@ -67,7 +68,7 @@ export default class FolderPaneCreateDialog extends DialogComponent<string> {
     const fieldLabel = `${displayLabel} name`
 
     return html`
-      <solid-ui-dialog>
+      <solid-ui-dialog title=${title}>
         <solid-ui-dialog-header slot="header" class="folder-pane-create-dialog-header">
           <h1>${title}</h1>
           <solid-ui-button variant="ghost" @click=${this.cancel} title="Close" aria-label="Close">
@@ -80,14 +81,16 @@ export default class FolderPaneCreateDialog extends DialogComponent<string> {
             <input
               type="text"
               placeholder=${placeholder}
+              aria-invalid=${this.validationMessage ? 'true' : nothing}
+              aria-describedby=${this.validationMessage ? 'creation-name-error' : nothing}
               .value=${this.name}
               @input=${this.onNameInput}
               @keydown=${this.onNameKeydown}
             />
-            ${this.validationMessage
-              ? html`<span class="folder-pane-create-dialog-error" role="alert">${this.validationMessage}</span>`
-              : ''}
           </label>
+          ${this.validationMessage
+            ? html`<span id="creation-name-error" class="folder-pane-create-dialog-error" role="alert">${this.validationMessage}</span>`
+            : nothing}
         </solid-ui-dialog-content>
         <solid-ui-dialog-footer>
           <solid-ui-button variant="secondary" @click=${this.cancel}>
