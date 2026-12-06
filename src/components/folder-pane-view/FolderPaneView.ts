@@ -17,7 +17,7 @@ import 'solid-ui/components/error-state'
 import 'solid-ui/components/file-explorer-header'
 import type FolderPaneContainer from '../folder-pane-container/FolderPaneContainer'
 import '~icons/lucide/chevron-left'
-import { getApplicationSubject, getIndexedContainer, isAccessDeniedError, isContainerResource, isJavaScriptFile, type FolderPaneResourceLogic } from '../../helpers'
+import { getApplicationContainerForSubject, getApplicationSubjectForContainer, getIndexedContainer, isAccessDeniedError, isContainerResource, isJavaScriptFile, type FolderPaneResourceLogic } from '../../helpers'
 import { invalidateRenderRequest, isCurrentRenderRequest, type RenderRequest } from './renderRequest'
 import FolderPaneCreateDialog from '../folder-pane-storage-header/FolderPaneCreateDialog'
 import { getPaneLabel } from '../../helpers'
@@ -322,6 +322,13 @@ export default class FolderPaneView extends WebComponent {
     this.updateUploadAvailability()
     const operationGeneration = ++this.renderGeneration
     const paneName = getPaneLabel(pane)
+    const addButton = this.renderRoot
+      .querySelector('folder-pane-storage-header')
+      ?.shadowRoot
+      ?.querySelector<HTMLElement>('.folder-pane-storage-header-add-button')
+    const restoreAddButtonFocus = () => {
+      requestAnimationFrame(() => addButton?.focus())
+    }
     try {
       const name = await new Promise<string | undefined>(resolve => {
         showDialog(FolderPaneCreateDialog, {
@@ -329,7 +336,11 @@ export default class FolderPaneView extends WebComponent {
           onClose: resolve
         })
       })
-      if (!name || !authn.currentUser()) return
+      if (!name) {
+        restoreAddButtonFocus()
+        return
+      }
+      if (!authn.currentUser()) return
       if (operationGeneration !== this.renderGeneration ||
         this.getActiveContainer()?.sameTerm(container) !== true) return
       if (!isSafeCreationName(name)) {
@@ -617,9 +628,9 @@ export default class FolderPaneView extends WebComponent {
    */
   getActiveContainer (): NamedNode | undefined {
     const selected = this.selectedResource
-    const indexedContainerUri = selected ? getIndexedContainer(selected) : undefined
-    if (indexedContainerUri && this.store) {
-      return this.store.sym(indexedContainerUri)
+    const applicationContainerUri = selected ? getApplicationContainerForSubject(selected) : undefined
+    if (applicationContainerUri && this.store) {
+      return this.store.sym(applicationContainerUri)
     }
     if (selected && this.resourceLogic && isContainerResource(selected, this.resourceLogic)) {
       return selected
@@ -799,7 +810,7 @@ export default class FolderPaneView extends WebComponent {
     this.sidebar?.refreshResources?.()
     this.requestUpdate()
     if (!this.selectedResource) {
-      if (!isContainerResource(subject, this.resourceLogic) || getApplicationSubject(subject, this.resourceLogic)) {
+      if (!isContainerResource(subject, this.resourceLogic) || getApplicationSubjectForContainer(subject, this.resourceLogic)) {
         this.showSubject(subject)
       } else {
         this.selectedResource = subject
@@ -928,7 +939,7 @@ export default class FolderPaneView extends WebComponent {
         !pane &&
         !indexRequested &&
         isContainerResource(selectedResource, this.resourceLogic) &&
-        !getApplicationSubject(selectedResource, this.resourceLogic)
+        !getApplicationSubjectForContainer(selectedResource, this.resourceLogic)
       ) {
         this.renderContainerView(selectedResource)
         return
@@ -963,7 +974,7 @@ export default class FolderPaneView extends WebComponent {
         this.sidebar?.refreshResources?.()
 
         const application = !pane
-          ? getApplicationSubject(selectedResource, this.resourceLogic, indexRequested)
+          ? getApplicationSubjectForContainer(selectedResource, this.resourceLogic, indexRequested)
           : undefined
 
         if (forceContainer === true || (forceContainer === 'selection' && !application)) {
@@ -1049,10 +1060,10 @@ export default class FolderPaneView extends WebComponent {
       }
       await this.renderExplorerInto(target, selectedResource, pane || sourcePane, {
         isCurrent: () => isCurrentSelection(selectedResource),
-        // This branch renders a resource pane, not a container listing. Keep
-        // the explorer header available for every resource pane, including
-        // resources whose metadata caused an indexed route to be requested.
-        showHeader: true
+        // Application subjects such as index.ttl#this and details.ttl#event
+        // are already represented by the folder-pane storage header. Ordinary
+        // resource panes retain the explorer header.
+        showHeader: !getApplicationContainerForSubject(selectedResource)
       })
     } catch (error) {
       log.error('Unable to render selected resource: ' + error)
@@ -1357,7 +1368,7 @@ export default class FolderPaneView extends WebComponent {
 
   private renderStorageHeader () {
     const displayedResource = this.displayedResource
-    const breadcrumbResource = displayedResource && getIndexedContainer(displayedResource)
+    const breadcrumbResource = displayedResource && getApplicationContainerForSubject(displayedResource)
       ? this.getActiveContainer()
       : displayedResource
     return html`

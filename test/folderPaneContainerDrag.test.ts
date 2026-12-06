@@ -136,4 +136,20 @@ describe.each(['grid', 'list'] as const)('folder pane content dragging in %s vie
     expect(selected).toHaveBeenCalledTimes(1)
     expect((selected.mock.calls[0][0] as CustomEvent).detail.resource.value).toBe(folder.uri)
   })
+
+  it('keeps action-menu activation from opening the resource row', async () => {
+    const container = createContainer(view)
+    const selected = vi.fn()
+    container.addEventListener('resource-selected', selected)
+    const items = await renderedItems(container)
+    const folderItem = items.find(item => item.dataset.resourceId === folder.uri)!
+    const actionMenu = folderItem.querySelector('solid-ui-resource-actions-menu')!
+
+    actionMenu.dispatchEvent(new MouseEvent('click', {
+      bubbles: true,
+      composed: true
+    }))
+
+    expect(selected).not.toHaveBeenCalled()
+  })
 })

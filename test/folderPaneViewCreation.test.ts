@@ -90,6 +90,29 @@ describe('folder pane creation navigation', () => {
     expect(render.mock.calls[0][2]).toBeUndefined()
   })
 
+  it.each(['index.ttl#this', 'details.ttl#event'])(
+    'hides the explorer header for the application subject %s',
+    async applicationPath => {
+      const view = new FolderPaneView()
+      const applicationSubject = namedNode(`https://pod.example/app/${applicationPath}`)
+      const render = vi.fn<typeof view['renderExplorerInto']>(async () => {})
+      Object.defineProperty(view, 'resourceTarget', { get: () => document.createElement('div') })
+      view.browserContext = {
+        session: {
+          store: graph(),
+          logic: { resource: { isContainer: () => false } }
+        }
+      } as unknown as DataBrowserContext
+      view['loadResource'] = vi.fn(async () => {})
+      view['renderExplorerInto'] = render
+
+      view['showSubject'](applicationSubject)
+
+      await vi.waitFor(() => expect(render).toHaveBeenCalled())
+      expect(render.mock.calls[0][3]).toEqual(expect.objectContaining({ showHeader: false }))
+    }
+  )
+
   it('checks a standalone container for an application after loading it', async () => {
     const view = new FolderPaneView()
     const container = namedNode('https://pod.example/schedule/')

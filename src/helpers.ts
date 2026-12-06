@@ -98,7 +98,12 @@ function getIndexedContainer (resource: NamedNode): string | null {
   return match ? match[1] : null
 }
 
-function getApplicationSubject (
+function getApplicationContainerForSubject (resource: NamedNode): string | null {
+  return getIndexedContainer(resource) ??
+    /^(.*\/)details\.ttl#event$/.exec(resource.uri)?.[1] ?? null
+}
+
+function getApplicationSubjectForContainer (
   container: NamedNode,
   resourceLogic: Pick<FolderPaneResourceLogic, 'containerHasIndexDocument' | 'getContainerMembers'>,
   indexRequested = false
@@ -142,7 +147,8 @@ export {
   getCreationPanes,
   getCreationDialogText,
   getContainerMemberCountLabel,
-  getApplicationSubject,
+  getApplicationSubjectForContainer,
+  getApplicationContainerForSubject,
   getIndexedContainer,
   getPaneLabel,
   getResourceAccessState,
