@@ -120,7 +120,9 @@ describe('Folder-pane accessibility', () => {
     document.body.append(view)
     await view.updateComplete
 
-    const statuses = Array.from(view.querySelectorAll('.folder-pane-status'))
+    const statusMounts = Array.from(view.querySelectorAll('.folder-pane-status'))
+    const statuses = Array.from(view.querySelectorAll('.folder-pane-status-announcement'))
+    expect(statusMounts).toHaveLength(1)
     expect(statuses).toHaveLength(1)
     expect(new Set(statuses.map(status => status.id)).size).toBe(statuses.length)
     expect(statuses.every(status => status.getAttribute('aria-live') === 'polite')).toBe(true)
@@ -133,7 +135,7 @@ describe('Folder-pane accessibility', () => {
     view.fullView = true
     await view.updateComplete
     const fullView = view.querySelector('.folder-pane-full-view')!
-    const fullViewStatus = view.querySelector('.folder-pane-status')!
+    const fullViewStatus = view.querySelector('.folder-pane-status-announcement')!
     expect(fullView.getAttribute('aria-describedby')).toBe(fullViewStatus.id)
     expect(fullViewStatus.id).not.toBe(statuses[0].id)
   })

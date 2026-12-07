@@ -80,6 +80,27 @@ describe('folder pane layout state', () => {
     expect(container.view).toBe('grid')
   })
 
+  it('clears content loading state after rendering a folder', async () => {
+    const view = document.createElement('folder-pane-view') as FolderPaneView & {
+      contentBusy: boolean
+      contentAnnouncement: string
+    }
+    view.fullView = true
+    view.subject = namedNode('http://localhost:3100/sharon/public/')
+    document.body.append(view)
+    await view.updateComplete
+
+    view.contentBusy = true
+    view.contentAnnouncement = ''
+    view['renderContainerView'](view.subject)
+    await view.updateComplete
+
+    expect(view.contentBusy).toBe(false)
+    expect(view.contentAnnouncement).toBe('Content loaded.')
+    expect(view.querySelector('.folder-pane-full-view')?.getAttribute('aria-busy')).toBe('false')
+    expect(view.querySelector('.folder-pane-status')?.childElementCount).toBe(0)
+  })
+
   it('labels a top-level folder by name and navigates to it from breadcrumbs', async () => {
     const header = document.createElement('folder-pane-storage-header') as
       HTMLElement & {

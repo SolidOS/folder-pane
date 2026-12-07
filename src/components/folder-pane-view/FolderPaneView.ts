@@ -805,6 +805,8 @@ export default class FolderPaneView extends WebComponent {
 
     this.showingContainer = true
     target.replaceChildren(containerView)
+    this.contentBusy = false
+    this.contentAnnouncement = 'Content loaded.'
     this.requestUpdate()
   }
 
@@ -1327,7 +1329,8 @@ export default class FolderPaneView extends WebComponent {
             aria-describedby=${this.fullViewStatusId}
             @resource-selected=${this.handleResourceSelected}
           ></div>
-          <div id=${this.fullViewStatusId} class="folder-pane-status" aria-live="polite" aria-atomic="true">
+          <div class="folder-pane-status"></div>
+          <div id=${this.fullViewStatusId} class="folder-pane-status-announcement" aria-live="polite" aria-atomic="true">
             ${this.contentBusy ? 'Loading content...' : nothing}
             ${this.contentAnnouncement
               ? html`<span class="sr-only">${this.contentAnnouncement}</span>`
@@ -1410,7 +1413,8 @@ export default class FolderPaneView extends WebComponent {
               ?aria-busy=${this.contentBusy}
               aria-describedby=${this.contentStatusId}
             ></folder-pane-content>
-            <div id=${this.contentStatusId} class="folder-pane-status" aria-live="polite" aria-atomic="true">
+            <div class="folder-pane-status"></div>
+            <div id=${this.contentStatusId} class="folder-pane-status-announcement" aria-live="polite" aria-atomic="true">
               ${this.contentBusy ? 'Loading content...' : nothing}
               ${this.contentAnnouncement
                 ? html`<span class="sr-only">${this.contentAnnouncement}</span>`
