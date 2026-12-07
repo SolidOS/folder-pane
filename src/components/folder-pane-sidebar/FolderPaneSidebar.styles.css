@@ -99,12 +99,12 @@
   }
 
   .resource-row:focus-visible {
-    outline: 1px solid var(--solid-ui-color-primary, #7c4dff);
+    outline: 2px solid var(--solid-ui-color-primary, #7c4dff);
     outline-offset: -1px;
   }
 
   .resource-item:focus-visible > .resource-row {
-    outline: 1px solid var(--solid-ui-color-primary, #7c4dff);
+    outline: 2px solid var(--solid-ui-color-primary, #7c4dff);
     outline-offset: -1px;
   }
 
@@ -161,7 +161,7 @@
   }
 
   .resource-expand-button:focus-visible {
-    outline: 1px solid var(--solid-ui-color-lavender-300, #e6dcff);
+    outline: 2px solid var(--solid-ui-color-lavender-300, #e6dcff);
     outline-offset: 1px;
   }
 

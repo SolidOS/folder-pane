@@ -282,7 +282,7 @@ export default class FolderPaneSidebar extends WebComponent {
             @click=${(event: MouseEvent) => {
               event.preventDefault()
               event.stopPropagation()
-              void this.focusResource(resource.id, false).then(toggle)
+              void this.focusResource(resource.id, false, true).then(toggle)
             }}
           >
             ${expanded
@@ -296,7 +296,12 @@ export default class FolderPaneSidebar extends WebComponent {
       <div
         ${ref(element => this.makeResourceDraggable(element, resource))}
         class=${special ? 'resource-row resource-row-special' : 'resource-row'}
-        @click=${() => this.selectResource(resource)}
+        @click=${(event: MouseEvent) => {
+          // Keep the tree's roving focus in sync with pointer selection so
+          // assistive technology announces the newly selected resource.
+          (event.currentTarget as HTMLElement).parentElement?.focus()
+          this.selectResource(resource)
+        }}
       >
         ${chevron}
         ${icon}

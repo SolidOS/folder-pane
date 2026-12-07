@@ -64,6 +64,33 @@ describe('Folder-pane accessibility', () => {
     await expectAxeClean(sidebar)
   })
 
+  it('moves focus to a resource selected with the pointer', async () => {
+    const sidebar = createSidebar()
+    await sidebar.updateComplete
+
+    const items = Array.from(
+      sidebar.renderRoot.querySelectorAll<HTMLElement>('[role="treeitem"]')
+    )
+    items[0].focus()
+    const selectedItem = items[2]
+    selectedItem.querySelector<HTMLElement>('.resource-row')!.click()
+
+    expect(sidebar.renderRoot.activeElement).toBe(selectedItem)
+  })
+
+  it('moves focus to a folder when its expand control is clicked', async () => {
+    const sidebar = createSidebar()
+    await sidebar.updateComplete
+
+    const folderItem = sidebar.renderRoot.querySelector<HTMLElement>(
+      `[role="treeitem"][data-resource-id="${folder.value}"]`
+    )!
+    folderItem.querySelector<HTMLButtonElement>('.resource-expand-button')!.click()
+    await sidebar.updateComplete
+
+    expect(sidebar.renderRoot.activeElement).toBe(folderItem)
+  })
+
   it('keeps the storage header controls labelled and axe-clean', async () => {
     const header = document.createElement('folder-pane-storage-header') as any
     header.subject = home
@@ -78,14 +105,37 @@ describe('Folder-pane accessibility', () => {
     await expectAxeClean(header)
   })
 
+  it('uses the shared alert semantics for content errors without nesting live roles', async () => {
+    const view = document.createElement('folder-pane-view') as any
+    view.contentError = { title: 'Unable to load folder', message: 'Try again.' }
+    document.body.append(view)
+    await view.updateComplete
+
+    expect(view.querySelector('.folder-pane-resource-error')?.hasAttribute('role')).toBe(false)
+    expect(view.querySelector('.folder-pane-resource-error solid-ui-error-state')).not.toBeNull()
+  })
+
   it('announces folder-pane status updates without changing the visual layout', async () => {
     const view = document.createElement('folder-pane-view') as any
     document.body.append(view)
     await view.updateComplete
 
-    const status = view.querySelector('.folder-pane-status')!
-    expect(status.getAttribute('aria-live')).toBe('polite')
-    expect(status.getAttribute('aria-atomic')).toBe('true')
+    const statuses = Array.from(view.querySelectorAll('.folder-pane-status'))
+    expect(statuses).toHaveLength(1)
+    expect(new Set(statuses.map(status => status.id)).size).toBe(statuses.length)
+    expect(statuses.every(status => status.getAttribute('aria-live') === 'polite')).toBe(true)
+    expect(statuses.every(status => status.getAttribute('aria-atomic') === 'true')).toBe(true)
+    const content = view.querySelector('folder-pane-content')!
+    expect(content.getAttribute('role')).toBe('region')
+    expect(content.getAttribute('aria-label')).toBe('Folder content')
+    expect(content.getAttribute('aria-describedby')).toBe(statuses[0].id)
+
+    view.fullView = true
+    await view.updateComplete
+    const fullView = view.querySelector('.folder-pane-full-view')!
+    const fullViewStatus = view.querySelector('.folder-pane-status')!
+    expect(fullView.getAttribute('aria-describedby')).toBe(fullViewStatus.id)
+    expect(fullViewStatus.id).not.toBe(statuses[0].id)
   })
 
   it('keeps the sidebar accessible when collapsed', async () => {
@@ -105,6 +155,7 @@ describe('Folder-pane accessibility', () => {
 
     const toggle = view.querySelector('button.folder-pane-sidebar-toggle') as HTMLElement
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(toggle.getAttribute('aria-controls')).toBe(viewSidebar.id)
     toggle.click()
     await view.updateComplete
     expect(toggle.getAttribute('aria-expanded')).toBe('false')

@@ -57,6 +57,7 @@ type DownstreamRegistration = {
 }
 
 const downstreamRegistrations = new WeakMap<object, Map<string, DownstreamRegistration>>()
+let contentStatusSequence = 0
 
 export const DEFAULT_SIDEBAR_WIDTH = 256
 export const MIN_SIDEBAR_WIDTH = 180
@@ -132,6 +133,11 @@ export default class FolderPaneView extends WebComponent {
 
   @state()
   private accessor contentAnnouncement = ''
+
+  private contentErrorFocusTarget: HTMLElement | null = null
+  private readonly contentStatusId = `folder-pane-content-status-${++contentStatusSequence}`
+  private readonly fullViewStatusId = `folder-pane-full-view-status-${contentStatusSequence}`
+  private readonly sidebarId = `folder-pane-sidebar-${contentStatusSequence}`
 
   @state()
   private accessor activePaneName: string | undefined = undefined
@@ -551,6 +557,10 @@ export default class FolderPaneView extends WebComponent {
   private showContentError (error: ContentError, clearContent = true) {
     this.contentBusy = false
     if (clearContent) this.resourceTarget?.replaceChildren()
+    const activeElement = this.ownerDocument.activeElement
+    this.contentErrorFocusTarget = activeElement instanceof HTMLElement && this.contains(activeElement)
+      ? activeElement
+      : null
     this.contentError = error
   }
 
@@ -578,14 +588,21 @@ export default class FolderPaneView extends WebComponent {
     }
   }
 
-  private clearContentError = () => {
+  private clearContentError = (restoreFocus = true) => {
     this.contentError = undefined
+    if (!restoreFocus) {
+      this.contentErrorFocusTarget = null
+      return
+    }
+    const focusTarget = this.contentErrorFocusTarget
+    this.contentErrorFocusTarget = null
+    if (focusTarget?.isConnected) void this.updateComplete.then(() => focusTarget.focus())
   }
 
   private retryContent = () => {
     const retry = this.contentError?.retry
     if (retry) {
-      this.clearContentError()
+      this.clearContentError(false)
       retry()
       return
     }
@@ -1303,9 +1320,10 @@ export default class FolderPaneView extends WebComponent {
             class="folder-pane-full-view"
             ?hidden=${!!this.contentError}
             ?aria-busy=${this.contentBusy}
+            aria-describedby=${this.fullViewStatusId}
             @resource-selected=${this.handleResourceSelected}
           ></div>
-          <div class="folder-pane-status" aria-live="polite" aria-atomic="true">
+          <div id=${this.fullViewStatusId} class="folder-pane-status" aria-live="polite" aria-atomic="true">
             ${this.contentBusy ? 'Loading content...' : nothing}
             ${this.contentAnnouncement
               ? html`<span class="sr-only">${this.contentAnnouncement}</span>`
@@ -1335,6 +1353,7 @@ export default class FolderPaneView extends WebComponent {
           @folder-pane-toggle-sidebar=${this.handleSidebarToggle}
         >
           <folder-pane-sidebar
+            id=${this.sidebarId}
             ?inert=${this.sidebarCollapsed}
             aria-hidden=${this.sidebarCollapsed ? 'true' : 'false'}
             .store=${this.store}
@@ -1369,6 +1388,7 @@ export default class FolderPaneView extends WebComponent {
               class="folder-pane-sidebar-toggle"
               aria-label=${this.sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
               aria-expanded=${String(!this.sidebarCollapsed)}
+              aria-controls=${this.sidebarId}
               @click=${this.handleSidebarToggle}
             >
               <icon-lucide-chevron-left
@@ -1380,10 +1400,13 @@ export default class FolderPaneView extends WebComponent {
           <div class="folder-pane-content-column">
             ${this.renderContentError()}
             <folder-pane-content
+              role="region"
+              aria-label="Folder content"
               ?hidden=${!!this.contentError}
               ?aria-busy=${this.contentBusy}
+              aria-describedby=${this.contentStatusId}
             ></folder-pane-content>
-            <div class="folder-pane-status" aria-live="polite" aria-atomic="true">
+            <div id=${this.contentStatusId} class="folder-pane-status" aria-live="polite" aria-atomic="true">
               ${this.contentBusy ? 'Loading content...' : nothing}
               ${this.contentAnnouncement
                 ? html`<span class="sr-only">${this.contentAnnouncement}</span>`
@@ -1423,7 +1446,7 @@ export default class FolderPaneView extends WebComponent {
   private renderContentError () {
     if (this.contentError) {
       return html`
-        <div class="folder-pane-resource-error" role="status">
+        <div class="folder-pane-resource-error">
           <solid-ui-error-state
             .title=${this.contentError.title}
             .message=${this.contentError.message}
