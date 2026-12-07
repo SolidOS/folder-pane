@@ -360,6 +360,8 @@ export default class FolderPaneView extends WebComponent {
         return
       }
       const operationGeneration = ++this.renderGeneration
+      this.contentBusy = false
+      this.contentAnnouncement = ''
       this.clearContentForCreation()
       const created = await mintPaneInstance({
         context: this.browserContext!,
@@ -1410,7 +1412,7 @@ export default class FolderPaneView extends WebComponent {
               role="region"
               aria-label="Folder content"
               ?hidden=${!!this.contentError}
-              ?aria-busy=${this.contentBusy}
+              aria-busy=${String(this.contentBusy)}
               aria-describedby=${this.contentStatusId}
             ></folder-pane-content>
             <div class="folder-pane-status"></div>
