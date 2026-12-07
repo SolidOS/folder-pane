@@ -557,8 +557,12 @@ export default class FolderPaneView extends WebComponent {
   private showContentError (error: ContentError, clearContent = true) {
     this.contentBusy = false
     if (clearContent) this.resourceTarget?.replaceChildren()
-    const activeElement = this.ownerDocument.activeElement
-    this.contentErrorFocusTarget = activeElement instanceof HTMLElement && this.contains(activeElement)
+    let activeElement = this.ownerDocument.activeElement
+    const focusWasInView = !!activeElement && this.contains(activeElement)
+    while (activeElement?.shadowRoot?.activeElement) {
+      activeElement = activeElement.shadowRoot.activeElement
+    }
+    this.contentErrorFocusTarget = focusWasInView && activeElement instanceof HTMLElement
       ? activeElement
       : null
     this.contentError = error
@@ -1319,7 +1323,7 @@ export default class FolderPaneView extends WebComponent {
           <div
             class="folder-pane-full-view"
             ?hidden=${!!this.contentError}
-            ?aria-busy=${this.contentBusy}
+            aria-busy=${String(this.contentBusy)}
             aria-describedby=${this.fullViewStatusId}
             @resource-selected=${this.handleResourceSelected}
           ></div>
