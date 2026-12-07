@@ -822,6 +822,10 @@ export default class FolderPaneView extends WebComponent {
 
     if (!this.store || !this.resourceLogic) return
 
+    const renderGeneration = this.renderGeneration
+    this.contentBusy = true
+    this.contentAnnouncement = ''
+
     try {
       await this.loadResource(subject)
     } catch (error) {
@@ -837,6 +841,15 @@ export default class FolderPaneView extends WebComponent {
         message: 'The folder could not be loaded. Try again.'
       })
       return
+    } finally {
+      if (
+        generation === this.initialLoadGeneration &&
+        renderGeneration === this.renderGeneration &&
+        this.subject?.sameTerm(subject)
+      ) {
+        this.contentBusy = false
+        if (!this.contentError) this.contentAnnouncement = 'Content loaded.'
+      }
     }
 
     if (generation !== this.initialLoadGeneration || !this.subject?.sameTerm(subject)) return
