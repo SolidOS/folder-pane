@@ -638,8 +638,11 @@ export default class FolderPaneView extends WebComponent {
     // Resolve the pane again from the registry. Creation menu entries can be
     // replaced while the async mint is running; retaining that stale object
     // lets a different relevant pane (notably profile for pad indexes) win.
-    const currentPane = pane?.name
-      ? this.browserContext?.session.paneRegistry.byName(pane.name) ?? pane
+    const registeredPane = pane?.name
+      ? this.browserContext?.session.paneRegistry.byName(pane.name)
+      : undefined
+    const currentPane = typeof registeredPane?.render === 'function'
+      ? registeredPane
       : pane
     // Explicitly opening a freshly-created resource must preserve its subject.
     // Indexed panes such as Pad use `index.ttl#this`; mapping that subject back
