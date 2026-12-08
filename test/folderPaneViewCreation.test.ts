@@ -90,6 +90,29 @@ describe('folder pane creation navigation', () => {
     expect(render.mock.calls[0][2]).toBeUndefined()
   })
 
+  it.each(['index.ttl#this', 'details.ttl#event'])(
+    'hides the explorer header for the application subject %s',
+    async applicationPath => {
+      const view = new FolderPaneView()
+      const applicationSubject = namedNode(`https://pod.example/app/${applicationPath}`)
+      const render = vi.fn<typeof view['renderExplorerInto']>(async () => {})
+      Object.defineProperty(view, 'resourceTarget', { get: () => document.createElement('div') })
+      view.browserContext = {
+        session: {
+          store: graph(),
+          logic: { resource: { isContainer: () => false } }
+        }
+      } as unknown as DataBrowserContext
+      view['loadResource'] = vi.fn(async () => {})
+      view['renderExplorerInto'] = render
+
+      view['showSubject'](applicationSubject)
+
+      await vi.waitFor(() => expect(render).toHaveBeenCalled())
+      expect(render.mock.calls[0][3]).toEqual(expect.objectContaining({ showHeader: false }))
+    }
+  )
+
   it('checks a standalone container for an application after loading it', async () => {
     const view = new FolderPaneView()
     const container = namedNode('https://pod.example/schedule/')
@@ -109,6 +132,68 @@ describe('folder pane creation navigation', () => {
     await view['showInitialContainer'](container)
 
     expect(show).toHaveBeenCalledWith(container)
+  })
+
+  it('marks an initial folder load busy until its request completes', async () => {
+    const view = new FolderPaneView()
+    const container = namedNode('https://pod.example/notes/')
+    let resolveLoad!: () => void
+    view.subject = container
+    view.browserContext = {
+      session: {
+        store: graph(),
+        logic: { resource: {
+          isContainer: () => true,
+          containerHasIndexDocument: () => false,
+          getContainerMembers: () => []
+        } }
+      }
+    } as unknown as DataBrowserContext
+    view['loadResource'] = vi.fn(() => new Promise<void>(resolve => {
+      resolveLoad = resolve
+    }))
+    view['renderContainerView'] = vi.fn()
+
+    const loading = view['showInitialContainer'](container)
+    expect(view['contentBusy']).toBe(true)
+    expect(view['contentAnnouncement']).toBe('')
+
+    resolveLoad()
+    await loading
+
+    expect(view['contentBusy']).toBe(false)
+    expect(view['contentAnnouncement']).toBe('Content loaded.')
+  })
+
+  it('does not let an older initial load clear a newer selection busy state', async () => {
+    const view = new FolderPaneView()
+    const container = namedNode('https://pod.example/notes/')
+    const selected = namedNode('https://pod.example/notes/today/')
+    let resolveLoad!: () => void
+    view.subject = container
+    view.browserContext = {
+      session: {
+        store: graph(),
+        logic: { resource: {
+          isContainer: () => true,
+          containerHasIndexDocument: () => false,
+          getContainerMembers: () => []
+        } }
+      }
+    } as unknown as DataBrowserContext
+    view['loadResource'] = vi.fn(() => new Promise<void>(resolve => {
+      resolveLoad = resolve
+    }))
+    view['renderContainerView'] = vi.fn()
+
+    const loading = view['showInitialContainer'](container)
+    view.selectedResource = selected
+    view['renderGeneration']++
+
+    resolveLoad()
+    await loading
+
+    expect(view['contentBusy']).toBe(true)
   })
 
   it('still opens a selected ordinary folder as a listing', async () => {

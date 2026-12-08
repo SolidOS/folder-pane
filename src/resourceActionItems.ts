@@ -2,7 +2,7 @@ import type { DataBrowserContext, PaneDefinition } from 'pane-registry'
 import type { NamedNode } from 'rdflib'
 import { getPreferredPane, getRelevantPanes, preparePaneMenuItems } from 'solid-ui'
 import type { PaneMenuItem, PaneMenuPane } from 'solid-ui'
-import { getApplicationSubject, type FolderPaneResourceLogic } from './helpers'
+import { getApplicationSubjectForContainer, type FolderPaneResourceLogic } from './helpers'
 import * as debug from './debug'
 
 export type ResourcePaneMenuOptions = {
@@ -33,7 +33,7 @@ export async function loadResourcePaneMenuItems (
 
   let paneSubject = resource
   const application = options.isContainer && options.resourceLogic
-    ? getApplicationSubject(resource, options.resourceLogic)
+    ? getApplicationSubjectForContainer(resource, options.resourceLogic)
     : undefined
   if (application) {
     const applicationSubject = store.sym(application.uri)

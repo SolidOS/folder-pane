@@ -80,6 +80,27 @@ describe('folder pane layout state', () => {
     expect(container.view).toBe('grid')
   })
 
+  it('clears content loading state after rendering a folder', async () => {
+    const view = document.createElement('folder-pane-view') as FolderPaneView & {
+      contentBusy: boolean
+      contentAnnouncement: string
+    }
+    view.fullView = true
+    view.subject = namedNode('http://localhost:3100/sharon/public/')
+    document.body.append(view)
+    await view.updateComplete
+
+    view.contentBusy = true
+    view.contentAnnouncement = ''
+    view['renderContainerView'](view.subject)
+    await view.updateComplete
+
+    expect(view.contentBusy).toBe(false)
+    expect(view.contentAnnouncement).toBe('Content loaded.')
+    expect(view.querySelector('.folder-pane-full-view')?.getAttribute('aria-busy')).toBe('false')
+    expect(view.querySelector('.folder-pane-status')?.childElementCount).toBe(0)
+  })
+
   it('labels a top-level folder by name and navigates to it from breadcrumbs', async () => {
     const header = document.createElement('folder-pane-storage-header') as
       HTMLElement & {
@@ -143,9 +164,14 @@ describe('folder pane layout state', () => {
     expect(header.selectedResource.sameTerm(rootResource)).toBe(true)
   })
 
-  it('targets displayed files in the storage menu while Add uses their parent folder', async () => {
+  it.each([
+    ['notes.html', 'notes.html'],
+    ['index.ttl#this', 'data'],
+    ['details.ttl#event', 'data']
+  ])('keeps the storage breadcrumb and action target correct for %s', async (path, label) => {
     const root = namedNode('https://pod.example/data/')
-    const file = namedNode(`${root.uri}notes.html`)
+    const file = namedNode(`${root.uri}${path}`)
+    const actionTarget = path === 'notes.html' ? file : root
     const view = new FolderPaneView()
     view.subject = root
     view.selectedResource = file
@@ -165,11 +191,11 @@ describe('folder pane layout state', () => {
     await header.updateComplete
 
     expect(view.getActiveContainer()?.sameTerm(root)).toBe(true)
-    expect(header.selectedResource?.sameTerm(file)).toBe(true)
-    expect(header.renderRoot.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('notes.html')
+    expect(header.selectedResource?.sameTerm(actionTarget)).toBe(true)
+    expect(header.renderRoot.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe(label)
     const menu = header.renderRoot.querySelector('solid-ui-resource-actions-menu')
-    expect(menu?.subjectUri).toBe(file.uri)
-    await vi.waitFor(() => expect(resourceLogic.fetchMetadata).toHaveBeenCalledWith(file))
+    expect(menu?.subjectUri).toBe(actionTarget.uri)
+    await vi.waitFor(() => expect(resourceLogic.fetchMetadata).toHaveBeenCalledWith(actionTarget))
   })
 
   it('labels a named subject breadcrumb root by its container name', async () => {

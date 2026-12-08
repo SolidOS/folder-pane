@@ -17,7 +17,7 @@ import 'solid-ui/components/error-state'
 import 'solid-ui/components/file-explorer-header'
 import type FolderPaneContainer from '../folder-pane-container/FolderPaneContainer'
 import '~icons/lucide/chevron-left'
-import { getApplicationSubject, getIndexedContainer, isAccessDeniedError, isContainerResource, isJavaScriptFile, type FolderPaneResourceLogic } from '../../helpers'
+import { getApplicationContainerForSubject, getApplicationSubjectForContainer, getIndexedContainer, isAccessDeniedError, isContainerResource, isJavaScriptFile, type FolderPaneResourceLogic } from '../../helpers'
 import { invalidateRenderRequest, isCurrentRenderRequest, type RenderRequest } from './renderRequest'
 import FolderPaneCreateDialog from '../folder-pane-storage-header/FolderPaneCreateDialog'
 import { getPaneLabel } from '../../helpers'
@@ -57,6 +57,7 @@ type DownstreamRegistration = {
 }
 
 const downstreamRegistrations = new WeakMap<object, Map<string, DownstreamRegistration>>()
+let contentStatusSequence = 0
 
 export const DEFAULT_SIDEBAR_WIDTH = 256
 export const MIN_SIDEBAR_WIDTH = 180
@@ -126,6 +127,17 @@ export default class FolderPaneView extends WebComponent {
 
   @state()
   private accessor showingContainer = false
+
+  @state()
+  private accessor contentBusy = false
+
+  @state()
+  private accessor contentAnnouncement = ''
+
+  private contentErrorFocusTarget: HTMLElement | null = null
+  private readonly contentStatusId = `folder-pane-content-status-${++contentStatusSequence}`
+  private readonly fullViewStatusId = `folder-pane-full-view-status-${contentStatusSequence}`
+  private readonly sidebarId = `folder-pane-sidebar-${contentStatusSequence}`
 
   @state()
   private accessor activePaneName: string | undefined = undefined
@@ -320,8 +332,15 @@ export default class FolderPaneView extends WebComponent {
     if (!container || !statusArea) return
     this.creationInFlight = true
     this.updateUploadAvailability()
-    const operationGeneration = ++this.renderGeneration
+    const dialogGeneration = this.renderGeneration
     const paneName = getPaneLabel(pane)
+    const addButton = this.renderRoot
+      .querySelector('folder-pane-storage-header')
+      ?.shadowRoot
+      ?.querySelector<HTMLElement>('.folder-pane-storage-header-add-button')
+    const restoreAddButtonFocus = () => {
+      requestAnimationFrame(() => addButton?.focus())
+    }
     try {
       const name = await new Promise<string | undefined>(resolve => {
         showDialog(FolderPaneCreateDialog, {
@@ -329,13 +348,20 @@ export default class FolderPaneView extends WebComponent {
           onClose: resolve
         })
       })
-      if (!name || !authn.currentUser()) return
-      if (operationGeneration !== this.renderGeneration ||
+      if (!name) {
+        restoreAddButtonFocus()
+        return
+      }
+      if (!authn.currentUser()) return
+      if (dialogGeneration !== this.renderGeneration ||
         this.getActiveContainer()?.sameTerm(container) !== true) return
       if (!isSafeCreationName(name)) {
         setMintStatus(statusArea, 'error', invalidCreationNameMessage)
         return
       }
+      const operationGeneration = ++this.renderGeneration
+      this.contentBusy = false
+      this.contentAnnouncement = ''
       this.clearContentForCreation()
       const created = await mintPaneInstance({
         context: this.browserContext!,
@@ -531,7 +557,16 @@ export default class FolderPaneView extends WebComponent {
   }
 
   private showContentError (error: ContentError, clearContent = true) {
+    this.contentBusy = false
     if (clearContent) this.resourceTarget?.replaceChildren()
+    let activeElement = this.ownerDocument.activeElement
+    const focusWasInView = !!activeElement && this.contains(activeElement)
+    while (activeElement?.shadowRoot?.activeElement) {
+      activeElement = activeElement.shadowRoot.activeElement
+    }
+    this.contentErrorFocusTarget = focusWasInView && activeElement instanceof HTMLElement
+      ? activeElement
+      : null
     this.contentError = error
   }
 
@@ -559,14 +594,21 @@ export default class FolderPaneView extends WebComponent {
     }
   }
 
-  private clearContentError = () => {
+  private clearContentError = (restoreFocus = true) => {
     this.contentError = undefined
+    if (!restoreFocus) {
+      this.contentErrorFocusTarget = null
+      return
+    }
+    const focusTarget = this.contentErrorFocusTarget
+    this.contentErrorFocusTarget = null
+    if (focusTarget?.isConnected) void this.updateComplete.then(() => focusTarget.focus())
   }
 
   private retryContent = () => {
     const retry = this.contentError?.retry
     if (retry) {
-      this.clearContentError()
+      this.clearContentError(false)
       retry()
       return
     }
@@ -596,8 +638,11 @@ export default class FolderPaneView extends WebComponent {
     // Resolve the pane again from the registry. Creation menu entries can be
     // replaced while the async mint is running; retaining that stale object
     // lets a different relevant pane (notably profile for pad indexes) win.
-    const currentPane = pane?.name
-      ? this.browserContext?.session.paneRegistry.byName(pane.name) ?? pane
+    const registeredPane = pane?.name
+      ? this.browserContext?.session.paneRegistry.byName(pane.name)
+      : undefined
+    const currentPane = typeof registeredPane?.render === 'function'
+      ? registeredPane
       : pane
     // Explicitly opening a freshly-created resource must preserve its subject.
     // Indexed panes such as Pad use `index.ttl#this`; mapping that subject back
@@ -617,9 +662,9 @@ export default class FolderPaneView extends WebComponent {
    */
   getActiveContainer (): NamedNode | undefined {
     const selected = this.selectedResource
-    const indexedContainerUri = selected ? getIndexedContainer(selected) : undefined
-    if (indexedContainerUri && this.store) {
-      return this.store.sym(indexedContainerUri)
+    const applicationContainerUri = selected ? getApplicationContainerForSubject(selected) : undefined
+    if (applicationContainerUri && this.store) {
+      return this.store.sym(applicationContainerUri)
     }
     if (selected && this.resourceLogic && isContainerResource(selected, this.resourceLogic)) {
       return selected
@@ -765,6 +810,8 @@ export default class FolderPaneView extends WebComponent {
 
     this.showingContainer = true
     target.replaceChildren(containerView)
+    this.contentBusy = false
+    this.contentAnnouncement = 'Content loaded.'
     this.requestUpdate()
   }
 
@@ -777,6 +824,10 @@ export default class FolderPaneView extends WebComponent {
     }
 
     if (!this.store || !this.resourceLogic) return
+
+    const renderGeneration = this.renderGeneration
+    this.contentBusy = true
+    this.contentAnnouncement = ''
 
     try {
       await this.loadResource(subject)
@@ -793,13 +844,22 @@ export default class FolderPaneView extends WebComponent {
         message: 'The folder could not be loaded. Try again.'
       })
       return
+    } finally {
+      if (
+        generation === this.initialLoadGeneration &&
+        renderGeneration === this.renderGeneration &&
+        this.subject?.sameTerm(subject)
+      ) {
+        this.contentBusy = false
+        if (!this.contentError) this.contentAnnouncement = 'Content loaded.'
+      }
     }
 
     if (generation !== this.initialLoadGeneration || !this.subject?.sameTerm(subject)) return
     this.sidebar?.refreshResources?.()
     this.requestUpdate()
     if (!this.selectedResource) {
-      if (!isContainerResource(subject, this.resourceLogic) || getApplicationSubject(subject, this.resourceLogic)) {
+      if (!isContainerResource(subject, this.resourceLogic) || getApplicationSubjectForContainer(subject, this.resourceLogic)) {
         this.showSubject(subject)
       } else {
         this.selectedResource = subject
@@ -902,6 +962,8 @@ export default class FolderPaneView extends WebComponent {
     forceContainer: boolean | 'selection' = false
   ) {
     const renderGeneration = ++this.renderGeneration
+    this.contentBusy = true
+    this.contentAnnouncement = ''
 
     try {
       const target = this.resourceTarget
@@ -928,7 +990,7 @@ export default class FolderPaneView extends WebComponent {
         !pane &&
         !indexRequested &&
         isContainerResource(selectedResource, this.resourceLogic) &&
-        !getApplicationSubject(selectedResource, this.resourceLogic)
+        !getApplicationSubjectForContainer(selectedResource, this.resourceLogic)
       ) {
         this.renderContainerView(selectedResource)
         return
@@ -963,7 +1025,7 @@ export default class FolderPaneView extends WebComponent {
         this.sidebar?.refreshResources?.()
 
         const application = !pane
-          ? getApplicationSubject(selectedResource, this.resourceLogic, indexRequested)
+          ? getApplicationSubjectForContainer(selectedResource, this.resourceLogic, indexRequested)
           : undefined
 
         if (forceContainer === true || (forceContainer === 'selection' && !application)) {
@@ -1049,10 +1111,10 @@ export default class FolderPaneView extends WebComponent {
       }
       await this.renderExplorerInto(target, selectedResource, pane || sourcePane, {
         isCurrent: () => isCurrentSelection(selectedResource),
-        // This branch renders a resource pane, not a container listing. Keep
-        // the explorer header available for every resource pane, including
-        // resources whose metadata caused an indexed route to be requested.
-        showHeader: true
+        // Application subjects such as index.ttl#this and details.ttl#event
+        // are already represented by the folder-pane storage header. Ordinary
+        // resource panes retain the explorer header.
+        showHeader: !getApplicationContainerForSubject(selectedResource)
       })
     } catch (error) {
       log.error('Unable to render selected resource: ' + error)
@@ -1062,6 +1124,11 @@ export default class FolderPaneView extends WebComponent {
           return
         }
         this.renderExplorerError(selectedResource, 'Unable to display the selected resource.')
+      }
+    } finally {
+      if (renderGeneration === this.renderGeneration) {
+        this.contentBusy = false
+        if (!this.contentError) this.contentAnnouncement = 'Content loaded.'
       }
     }
   }
@@ -1276,9 +1343,17 @@ export default class FolderPaneView extends WebComponent {
           <div
             class="folder-pane-full-view"
             ?hidden=${!!this.contentError}
+            aria-busy=${String(this.contentBusy)}
+            aria-describedby=${this.fullViewStatusId}
             @resource-selected=${this.handleResourceSelected}
           ></div>
           <div class="folder-pane-status"></div>
+          <div id=${this.fullViewStatusId} class="folder-pane-status-announcement" aria-live="polite" aria-atomic="true">
+            ${this.contentBusy ? 'Loading content...' : nothing}
+            ${this.contentAnnouncement
+              ? html`<span class="sr-only">${this.contentAnnouncement}</span>`
+              : nothing}
+          </div>
         </folder-pane-provider>
       `
     }
@@ -1303,6 +1378,7 @@ export default class FolderPaneView extends WebComponent {
           @folder-pane-toggle-sidebar=${this.handleSidebarToggle}
         >
           <folder-pane-sidebar
+            id=${this.sidebarId}
             ?inert=${this.sidebarCollapsed}
             aria-hidden=${this.sidebarCollapsed ? 'true' : 'false'}
             .store=${this.store}
@@ -1337,6 +1413,7 @@ export default class FolderPaneView extends WebComponent {
               class="folder-pane-sidebar-toggle"
               aria-label=${this.sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
               aria-expanded=${String(!this.sidebarCollapsed)}
+              aria-controls=${this.sidebarId}
               @click=${this.handleSidebarToggle}
             >
               <icon-lucide-chevron-left
@@ -1347,8 +1424,20 @@ export default class FolderPaneView extends WebComponent {
           </div>
           <div class="folder-pane-content-column">
             ${this.renderContentError()}
-            <folder-pane-content ?hidden=${!!this.contentError}></folder-pane-content>
+            <folder-pane-content
+              role="region"
+              aria-label="Folder content"
+              ?hidden=${!!this.contentError}
+              aria-busy=${String(this.contentBusy)}
+              aria-describedby=${this.contentStatusId}
+            ></folder-pane-content>
             <div class="folder-pane-status"></div>
+            <div id=${this.contentStatusId} class="folder-pane-status-announcement" aria-live="polite" aria-atomic="true">
+              ${this.contentBusy ? 'Loading content...' : nothing}
+              ${this.contentAnnouncement
+                ? html`<span class="sr-only">${this.contentAnnouncement}</span>`
+                : nothing}
+            </div>
           </div>
         </div>
       </folder-pane-provider>
@@ -1357,7 +1446,7 @@ export default class FolderPaneView extends WebComponent {
 
   private renderStorageHeader () {
     const displayedResource = this.displayedResource
-    const breadcrumbResource = displayedResource && getIndexedContainer(displayedResource)
+    const breadcrumbResource = displayedResource && getApplicationContainerForSubject(displayedResource)
       ? this.getActiveContainer()
       : displayedResource
     return html`
@@ -1383,7 +1472,7 @@ export default class FolderPaneView extends WebComponent {
   private renderContentError () {
     if (this.contentError) {
       return html`
-        <div class="folder-pane-resource-error" role="status">
+        <div class="folder-pane-resource-error">
           <solid-ui-error-state
             .title=${this.contentError.title}
             .message=${this.contentError.message}

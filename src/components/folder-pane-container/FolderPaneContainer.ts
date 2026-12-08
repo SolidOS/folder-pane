@@ -180,15 +180,6 @@ export default class FolderPaneContainer extends WebComponent {
     }))
   }
 
-  private handleResourceKeyDown (event: KeyboardEvent, resource: Resource) {
-    if (event.target !== event.currentTarget) return
-
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      this.selectResource(resource)
-    }
-  }
-
   private getVisibleMemberCount (resource: Resource) {
     if (!resource.isContainer || !this.resourceLogic) return 0
     const resourceLogic = this.resourceLogic
@@ -598,29 +589,30 @@ export default class FolderPaneContainer extends WebComponent {
         class="resource-list-item"
         data-resource-id=${resource.id}
         notSelectable="false"
-        aria-selected="false"
-        aria-label=${label}
         about=${resource.subject.toNT()}
-        role="option"
-        tabindex="0"
         .subject=${resource.subject}
-        @click=${() => this.selectResource(resource)}
-        @keydown=${(event: KeyboardEvent) => this.handleResourceKeyDown(event, resource)}
       >
-        <span class="resource-list-main">
-          <span class=${resource.isContainer ? 'resource-list-icon resource-list-icon--container' : 'resource-list-icon'} aria-hidden="true">
-            ${resource.isContainer
-              ? html`<icon-lucide-folder></icon-lucide-folder>`
-              : html`<icon-lucide-file></icon-lucide-file>`}
+        <button
+          class="resource-open-button resource-open-button--list"
+          type="button"
+          aria-label=${`Open ${label}`}
+          @click=${() => this.selectResource(resource)}
+        >
+          <span class="resource-list-main">
+            <span class=${resource.isContainer ? 'resource-list-icon resource-list-icon--container' : 'resource-list-icon'} aria-hidden="true">
+              ${resource.isContainer
+                ? html`<icon-lucide-folder></icon-lucide-folder>`
+                : html`<icon-lucide-file></icon-lucide-file>`}
+            </span>
+            <span class="resource-list-label">${label}</span>
+            <span class="resource-list-meta">
+              ${memberCount >= 0
+                ? html`<span class="container-member-count">${getContainerMemberCountLabel(memberCount)}</span>`
+                : nothing}
+              ${this.renderAccessIndicator(resource)}
+            </span>
           </span>
-          <span class="resource-list-label">${label}</span>
-          <span class="resource-list-meta">
-            ${memberCount >= 0
-              ? html`<span class="container-member-count">${getContainerMemberCountLabel(memberCount)}</span>`
-              : nothing}
-            ${this.renderAccessIndicator(resource)}
-          </span>
-        </span>
+        </button>
         ${this.renderResourceActionsMenu(resource, 'list')}
       </li>
     `
@@ -628,7 +620,7 @@ export default class FolderPaneContainer extends WebComponent {
 
   private renderListView (resources: Resource[]) {
     return html`
-      <ul class="resource-list" role="listbox" aria-label="Container resources">
+      <ul class="resource-list" aria-label="Container resources">
         <li class="resource-list-header" role="presentation" aria-hidden="true">
           <span>Name</span>
           <span>Actions</span>
@@ -650,31 +642,32 @@ export default class FolderPaneContainer extends WebComponent {
         class="resource-grid-item"
         data-resource-id=${resource.id}
         notSelectable="false"
-        aria-selected="false"
-        aria-label=${label}
         about=${resource.subject.toNT()}
-        role="option"
-        tabindex="0"
         .subject=${resource.subject}
-        @click=${() => this.selectResource(resource)}
-        @keydown=${(event: KeyboardEvent) => this.handleResourceKeyDown(event, resource)}
       >
-        <span class=${resource.isContainer ? 'resource-grid-icon resource-grid-icon--container' : 'resource-grid-icon'} aria-hidden="true">
+        <button
+          class="resource-open-button resource-open-button--grid"
+          type="button"
+          aria-label=${`Open ${label}`}
+          @click=${() => this.selectResource(resource)}
+        >
+          <span class=${resource.isContainer ? 'resource-grid-icon resource-grid-icon--container' : 'resource-grid-icon'} aria-hidden="true">
+            ${resource.isContainer
+              ? html`<icon-lucide-folder></icon-lucide-folder>`
+              : html`<icon-lucide-file></icon-lucide-file>`}
+          </span>
           ${resource.isContainer
-            ? html`<icon-lucide-folder></icon-lucide-folder>`
-            : html`<icon-lucide-file></icon-lucide-file>`}
-        </span>
-        ${resource.isContainer
-          ? html`<span class="resource-grid-label resource-grid-label--container">${label}</span>`
-          : nothing}
-        <div class="resource-grid-item-footer">
-          ${resource.isContainer
-            ? memberCount < 0
-              ? nothing
-              : html`<span class="container-member-count">${getContainerMemberCountLabel(memberCount)}</span>`
-            : html`<span class="resource-grid-label">${label}</span>`}
-          ${this.renderAccessIndicator(resource)}
-        </div>
+            ? html`<span class="resource-grid-label resource-grid-label--container">${label}</span>`
+            : nothing}
+          <span class="resource-grid-item-footer">
+            ${resource.isContainer
+              ? memberCount < 0
+                ? nothing
+                : html`<span class="container-member-count">${getContainerMemberCountLabel(memberCount)}</span>`
+              : html`<span class="resource-grid-label">${label}</span>`}
+            ${this.renderAccessIndicator(resource)}
+          </span>
+        </button>
         ${this.renderResourceActionsMenu(resource, 'grid')}
       </li>
     `
@@ -682,7 +675,7 @@ export default class FolderPaneContainer extends WebComponent {
 
   private renderGridView (resources: Resource[]) {
     return html`
-      <ul class="resource-grid" role="listbox" aria-label="Container resources">
+      <ul class="resource-grid" aria-label="Container resources">
         ${repeat(resources, resource => resource.id, resource => this.renderGridItem(resource))}
       </ul>
     `

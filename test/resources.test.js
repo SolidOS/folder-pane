@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { graph, sym } from 'rdflib'
-import { getApplicationSubject, getContainerMemberCountLabel, getCreationDialogText, getCreationPanes, getPaneLabel, getResourceAccessState, getResourcesForContainer, isAccessDeniedError, isContainerResource, isJsonFile, isTurtleFile, readStoredWacAllow } from '../src/helpers'
+import { getApplicationSubjectForContainer, getContainerMemberCountLabel, getCreationDialogText, getCreationPanes, getPaneLabel, getResourceAccessState, getResourcesForContainer, isAccessDeniedError, isContainerResource, isJsonFile, isTurtleFile, readStoredWacAllow } from '../src/helpers'
 import { isExtensionlessSourceFile } from '../src/mintPaneInstance'
 import folderPane, { getCreationNoun } from '../src/folderPane'
 
@@ -127,16 +127,16 @@ describe('application subjects', () => {
     const container = sym('https://pod.example/schedules/')
     const doc = sym(`${container.uri}details.ttl`)
     const logic = { containerHasIndexDocument: () => false, getContainerMembers: () => [doc] }
-    expect(getApplicationSubject(container, logic)).toEqual({ uri: `${doc.uri}#event`, verifySubject: true })
-    expect(getApplicationSubject(container, { ...logic, containerHasIndexDocument: () => true }))
+    expect(getApplicationSubjectForContainer(container, logic)).toEqual({ uri: `${doc.uri}#event`, verifySubject: true })
+    expect(getApplicationSubjectForContainer(container, { ...logic, containerHasIndexDocument: () => true }))
       .toEqual({ uri: `${container.uri}index.ttl#this`, verifySubject: false })
-    expect(getApplicationSubject(container, logic, true))
+    expect(getApplicationSubjectForContainer(container, logic, true))
       .toEqual({ uri: `${container.uri}index.ttl#this`, verifySubject: false })
   })
 
   it('does not select an application when neither document exists', () => {
     const container = sym('https://pod.example/schedules/')
-    expect(getApplicationSubject(container, { containerHasIndexDocument: () => false, getContainerMembers: () => [] }))
+    expect(getApplicationSubjectForContainer(container, { containerHasIndexDocument: () => false, getContainerMembers: () => [] }))
       .toBeUndefined()
   })
 })

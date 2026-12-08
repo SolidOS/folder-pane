@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { sym } from 'rdflib'
 import { getContainedResource, getNewInstanceBase, isExtensionlessSourceFile, mintPaneInstance, PaneMintError } from '../src/mintPaneInstance'
 import { invalidCreationNameMessage, normalizeCreationName } from '../src/creationSafety'
-import { getIndexedContainer, getResourcesForContainer } from '../src/helpers'
+import { getApplicationContainerForSubject, getIndexedContainer, getResourcesForContainer } from '../src/helpers'
 
 vi.mock('solid-ui', () => ({ utils: { label: resource => resource.uri }, ns: {}, icons: { iconBase: '' }, widgets: {} }))
 vi.mock('solid-logic', () => ({ authn: {} }))
@@ -407,6 +407,13 @@ describe('created resource containment', () => {
 })
 
 describe('index resources', () => {
+  it('maps application subjects to their folders without hiding real documents', () => {
+    expect(getApplicationContainerForSubject(sym('https://pod.example/a/index.ttl#this'))).toBe('https://pod.example/a/')
+    expect(getApplicationContainerForSubject(sym('https://pod.example/a/details.ttl#event'))).toBe('https://pod.example/a/')
+    expect(getApplicationContainerForSubject(sym('https://pod.example/a/details.ttl'))).toBeNull()
+    expect(getApplicationContainerForSubject(sym('https://pod.example/a/details.ttl#other'))).toBeNull()
+  })
+
   it('maps only the synthetic index thing to its container', () => {
     expect(getIndexedContainer(sym('https://pod.example/a/index.ttl#this'))).toBe('https://pod.example/a/')
     expect(getIndexedContainer(sym('https://pod.example/a/index.ttl'))).toBeNull()
