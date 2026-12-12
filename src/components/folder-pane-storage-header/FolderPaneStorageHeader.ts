@@ -2,12 +2,12 @@ import { html, nothing } from 'lit'
 import { property, state } from 'lit/decorators.js'
 import type { PropertyValues } from 'lit'
 import type { DataBrowserContext, PaneDefinition } from 'pane-registry'
-import { authSession } from 'solid-logic'
+import type { SolidLogic } from 'solid-logic'
 import { customElement, login, showDialog, WebComponent } from 'solid-ui'
 import AccessControlModal from 'solid-ui/components/access-control-modal'
+import { requestResourceDeletion } from 'solid-ui/components/resource-actions-menu'
 import type { PaneMenuItem } from 'solid-ui'
 import type { NamedNode } from 'rdflib'
-import type { ResourceMetadata } from 'solid-logic'
 import 'solid-ui/components/button'
 import 'solid-ui/components/menu'
 import 'solid-ui/components/menu-item'
@@ -23,7 +23,7 @@ import '~icons/lucide/search'
 import { getCreationPanes, getPaneLabel, isContainerResource, type FolderPaneResourceLogic } from '../../helpers'
 import { resourceAccessCache } from '../../accessCache'
 import { loadResourcePaneMenuItems } from '../../resourceActionItems'
-import * as debug from '../../debug'
+import { error, warn } from '../../debug'
 import styles from './FolderPaneStorageHeader.styles.css'
 
 @customElement('folder-pane-storage-header')
@@ -69,11 +69,17 @@ export default class FolderPaneStorageHeader extends WebComponent {
   @state()
   accessor canManageAccess = false
 
+  @state()
+  accessor canDelete = false
+
   private availablePanesGeneration = 0
   private resourceActionsGeneration = 0
-  private authListenersAttached = false
+  private authSession: SolidLogic['authn']['authSession'] | undefined
 
   protected willUpdate (changedProperties: PropertyValues<this>) {
+    if (changedProperties.has('browserContext')) {
+      this.setAuthSession(this.isConnected ? this.browserContext?.session.logic.authn?.authSession : undefined)
+    }
     if (changedProperties.has('paneList') || changedProperties.has('browserContext')) {
       const generation = ++this.availablePanesGeneration
       void login.filterAvailablePanes(this.paneList)
@@ -82,7 +88,7 @@ export default class FolderPaneStorageHeader extends WebComponent {
             this.availablePanes = getCreationPanes(panes)
           }
         })
-        .catch(error => debug.error('Unable to load folder creation panes', error))
+        .catch(err => error('Unable to load folder creation panes', err))
     }
 
     if (
@@ -94,22 +100,25 @@ export default class FolderPaneStorageHeader extends WebComponent {
     }
   }
 
+  private setAuthSession (session: SolidLogic['authn']['authSession'] | undefined) {
+    if (this.authSession === session) return
+    const events = ['login', 'logout', 'sessionChange', 'sessionRestore'] as const
+    for (const event of events) {
+      this.authSession?.events.off(event, this.handleAuthChange)
+      session?.events.on(event, this.handleAuthChange)
+    }
+    this.authSession = session
+  }
+
   connectedCallback () {
     super.connectedCallback()
-    if (!this.authListenersAttached) {
-      authSession.events.on('login', this.handleAuthChange)
-      authSession.events.on('logout', this.handleAuthChange)
-      this.authListenersAttached = true
-    }
+    this.setAuthSession(this.browserContext?.session.logic.authn?.authSession)
+    if (this.hasUpdated) this.loadResourceActions()
   }
 
   disconnectedCallback () {
     this.resourceActionsGeneration++
-    if (this.authListenersAttached) {
-      authSession.events.off('login', this.handleAuthChange)
-      authSession.events.off('logout', this.handleAuthChange)
-      this.authListenersAttached = false
-    }
+    this.setAuthSession(undefined)
     super.disconnectedCallback()
   }
 
@@ -127,15 +136,19 @@ export default class FolderPaneStorageHeader extends WebComponent {
     const context = this.browserContext
     this.resourceActionMenuItems = []
     this.canManageAccess = false
+    this.canDelete = false
     if (!resource || !context) return
 
     const resourceLogic = context.session.logic.resource
     const folderPaneResourceLogic = resourceLogic as FolderPaneResourceLogic
-    const accessMetadata = resourceLogic.fetchMetadata(resource)
-      .then((metadata: ResourceMetadata) => metadata.access.canManageAccess)
-      .catch(error => {
-        debug.warn('Unable to load storage-header access metadata', error)
-        return false
+    const accessMetadata = resourceLogic.fetchMetadataWithDelete(resource)
+      .then((metadata) => ({
+        canManageAccess: metadata.access.canManageAccess,
+        canDelete: metadata.access.canDelete
+      }))
+      .catch(err => {
+        warn('Unable to load storage-header access metadata', err)
+        return { canManageAccess: false, canDelete: false }
       })
 
     try {
@@ -155,14 +168,15 @@ export default class FolderPaneStorageHeader extends WebComponent {
         isCurrent: () => generation === this.resourceActionsGeneration && resource === this.displayedResource
       })
       if (items) this.resourceActionMenuItems = items
-    } catch (error) {
+    } catch (err) {
       if (generation === this.resourceActionsGeneration) {
-        debug.warn('Unable to load storage-header pane actions', error)
+        warn('Unable to load storage-header pane actions', err)
       }
     } finally {
-      const canManageAccess = await accessMetadata
+      const { canManageAccess, canDelete } = await accessMetadata
       if (generation === this.resourceActionsGeneration && resource === this.displayedResource) {
         this.canManageAccess = canManageAccess
+        this.canDelete = canDelete
       }
     }
   }
@@ -174,6 +188,20 @@ export default class FolderPaneStorageHeader extends WebComponent {
     showDialog(AccessControlModal, {
       props: { subjectUri: resource.uri },
       onClose: () => { void this.loadResourceActions() }
+    })
+  }
+
+  private deleteResource = () => {
+    const resource = this.displayedResource
+    const context = this.browserContext
+    if (!resource || !context || !this.canDelete) return
+
+    requestResourceDeletion({
+      logic: context.session.logic.resource,
+      subject: resource,
+      resourceName: this.getResourceLabel(resource),
+      isContainer: resource.uri.endsWith('/'),
+      eventTarget: this
     })
   }
 
@@ -300,6 +328,7 @@ export default class FolderPaneStorageHeader extends WebComponent {
               .subjectUri=${this.displayedResource.uri}
               .menuItems=${this.resourceActionMenuItems}
               .canManageAccess=${this.canManageAccess}
+              .handleDeleteClick=${this.canDelete ? this.deleteResource : undefined}
               .showAccessInMenu=${true}
               .handleAccessClick=${this.openAccessControls}
             ></solid-ui-resource-actions-menu>

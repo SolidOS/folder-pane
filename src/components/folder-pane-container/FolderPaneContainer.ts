@@ -5,10 +5,10 @@ import { ref } from 'lit/directives/ref.js'
 import { repeat } from 'lit/directives/repeat.js'
 import type { DataBrowserContext } from 'pane-registry'
 import type { NamedNode } from 'rdflib'
-import type { ResourceMetadata } from 'solid-logic'
-import { authn, authSession } from 'solid-logic'
+import type { SolidLogic } from 'solid-logic'
 import { customElement, showDialog, utils, WebComponent, widgets } from 'solid-ui'
 import AccessControlModal from 'solid-ui/components/access-control-modal'
+import { requestResourceDeletion } from 'solid-ui/components/resource-actions-menu'
 import type { Resource } from '../../types'
 import { resourceAccessCache } from '../../accessCache'
 import { loadResourcePaneMenuItems } from '../../resourceActionItems'
@@ -40,6 +40,7 @@ type ResourceActionMenuItem = {
 type ResourceAccess = {
   state: 'public' | 'private' | 'unknown' | 'error'
   canManageAccess: boolean
+  canDelete: boolean
 }
 
 @customElement('folder-pane-container')
@@ -98,7 +99,7 @@ export default class FolderPaneContainer extends WebComponent {
   // such as solidcommunity.net rate-limit bursts.
   private detailsQueue = createRequestQueue({ concurrency: 2 })
   private detailsObserver: IntersectionObserver | undefined
-  private authListenersAttached = false
+  private authSession: SolidLogic['authn']['authSession'] | undefined
 
   private selectResource (resource: Resource) {
     this.dispatchEvent(new CustomEvent('resource-selected', {
@@ -260,7 +261,7 @@ export default class FolderPaneContainer extends WebComponent {
     if (!this.isCurrentAccessRequest(generation, authGeneration, viewer)) return
     const needsAccess = !this.resourceAccess.has(resource.id)
     if (needsAccess) {
-      this.resourceAccess = new Map(this.resourceAccess).set(resource.id, { state: 'unknown', canManageAccess: false })
+      this.resourceAccess = new Map(this.resourceAccess).set(resource.id, { state: 'unknown', canManageAccess: false, canDelete: false })
     }
     await this.loadMemberCount(resource, generation, authGeneration, viewer)
     if (!needsAccess || !this.isCurrentAccessRequest(generation, authGeneration, viewer)) return
@@ -270,12 +271,15 @@ export default class FolderPaneContainer extends WebComponent {
       this.browserContext.session.store.fetcher.getHeader(resource.subject, 'wac-allow')
     )
     if (stored) {
+      const metadata = await this.browserContext.session.logic.resource.fetchMetadataWithDelete(resource.subject)
+      if (!this.isCurrentAccessRequest(generation, authGeneration, viewer)) return
       this.setResourceAccess(resource, {
         state: stored.isPublic ? 'public' : 'private',
-        canManageAccess: stored.canManageAccess
+        canManageAccess: stored.canManageAccess,
+        canDelete: metadata.access.canDelete
       })
     } else if (memberState === 'error') {
-      this.resourceAccess = new Map(this.resourceAccess).set(resource.id, { state: 'error', canManageAccess: false })
+      this.resourceAccess = new Map(this.resourceAccess).set(resource.id, { state: 'error', canManageAccess: false, canDelete: false })
     } else {
       this.resourceAccess = new Map(this.resourceAccess)
       this.resourceAccess.delete(resource.id)
@@ -312,7 +316,7 @@ export default class FolderPaneContainer extends WebComponent {
   }
 
   private get viewer () {
-    return authn.currentUser?.()?.value
+    return this.browserContext?.session.logic.authn?.currentUser()?.value
   }
 
   private setResourceAccess (
@@ -341,17 +345,18 @@ export default class FolderPaneContainer extends WebComponent {
       return
     }
     const resourceLogic = this.browserContext.session.logic.resource
-    this.resourceAccess = new Map(this.resourceAccess).set(resource.id, { state: 'unknown', canManageAccess: false })
+    this.resourceAccess = new Map(this.resourceAccess).set(resource.id, { state: 'unknown', canManageAccess: false, canDelete: false })
     try {
-      const metadata = await this.detailsQueue.run<ResourceMetadata>(() => resourceLogic.fetchMetadata(resource.subject))
+      const metadata = await this.detailsQueue.run(() => resourceLogic.fetchMetadataWithDelete(resource.subject))
       if (!this.isCurrentAccessRequest(generation, authGeneration, viewer)) return
       this.setResourceAccess(resource, {
         state: getResourceAccessState(metadata.access),
-        canManageAccess: metadata.access.canManageAccess
+        canManageAccess: metadata.access.canManageAccess,
+        canDelete: metadata.access.canDelete
       }, authGeneration, viewer, generation)
     } catch {
       if (this.isCurrentAccessRequest(generation, authGeneration, viewer)) {
-        this.resourceAccess = new Map(this.resourceAccess).set(resource.id, { state: 'error', canManageAccess: false })
+        this.resourceAccess = new Map(this.resourceAccess).set(resource.id, { state: 'error', canManageAccess: false, canDelete: false })
       }
     }
   }
@@ -399,22 +404,24 @@ export default class FolderPaneContainer extends WebComponent {
     for (const item of pending) this.detailsObserver.observe(item)
   }
 
+  private setAuthSession (session: SolidLogic['authn']['authSession'] | undefined) {
+    if (this.authSession === session) return
+    const events = ['login', 'logout', 'sessionChange', 'sessionRestore'] as const
+    for (const event of events) {
+      this.authSession?.events.off(event, this.handleAuthChange)
+      session?.events.on(event, this.handleAuthChange)
+    }
+    this.authSession = session
+  }
+
   connectedCallback () {
     super.connectedCallback()
-    if (!this.authListenersAttached) {
-      authSession.events.on('login', this.handleAuthChange)
-      authSession.events.on('logout', this.handleAuthChange)
-      this.authListenersAttached = true
-    }
+    this.setAuthSession(this.browserContext?.session.logic.authn?.authSession)
     if (this.hasUpdated) this.requestUpdate()
   }
 
   disconnectedCallback () {
-    if (this.authListenersAttached) {
-      authSession.events.off('login', this.handleAuthChange)
-      authSession.events.off('logout', this.handleAuthChange)
-      this.authListenersAttached = false
-    }
+    this.setAuthSession(undefined)
     super.disconnectedCallback()
     this.resourceGeneration++
     this.resourceActionMenuLoads = new Map()
@@ -446,6 +453,9 @@ export default class FolderPaneContainer extends WebComponent {
   }
 
   protected updated (changedProperties: Map<string, unknown>) {
+    if (changedProperties.has('browserContext')) {
+      this.setAuthSession(this.isConnected ? this.browserContext?.session.logic.authn?.authSession : undefined)
+    }
     if (changedProperties.has('canUpload') && !this.canUpload) {
       this.fileDragDepth = 0
       this.dragActive = false
@@ -481,6 +491,19 @@ export default class FolderPaneContainer extends WebComponent {
     })
   }
 
+  private deleteResource (resource: Resource) {
+    const context = this.browserContext
+    if (!context || this.resourceAccess.get(resource.id)?.canDelete !== true) return
+
+    requestResourceDeletion({
+      logic: context.session.logic.resource,
+      subject: resource.subject,
+      resourceName: utils.label(resource.subject) || resource.subject.value,
+      isContainer: resource.isContainer,
+      eventTarget: this
+    })
+  }
+
   private setResourceActionMenuItems (resource: Resource, items: ResourceActionMenuItem[]) {
     this.resourceActionMenuItems = new Map(this.resourceActionMenuItems).set(resource.id, items)
   }
@@ -512,8 +535,8 @@ export default class FolderPaneContainer extends WebComponent {
     const resourceGeneration = this.resourceGeneration
     if (!this.isCurrentAccessRequest(resourceGeneration, authGeneration, viewer)) return
     this.resourceActionMenuLoads.set(resource.id, 'loading')
-    const accessMetadata = this.browserContext.session.logic.resource.fetchMetadata(resource.subject)
-      .then((metadata: ResourceMetadata) => metadata.access)
+    const accessMetadata = this.browserContext.session.logic.resource.fetchMetadataWithDelete(resource.subject)
+      .then(metadata => metadata.access)
       .catch(error => {
         debug.warn('Unable to load folder-pane access metadata for resource actions', error)
         return undefined
@@ -543,12 +566,14 @@ export default class FolderPaneContainer extends WebComponent {
       if (this.isCurrentAccessRequest(resourceGeneration, authGeneration, viewer) && access) {
         this.setResourceAccess(resource, {
           state: getResourceAccessState(access),
-          canManageAccess: access.canManageAccess
+          canManageAccess: access.canManageAccess,
+          canDelete: access.canDelete
         }, authGeneration, viewer, resourceGeneration)
       } else if (this.isCurrentAccessRequest(resourceGeneration, authGeneration, viewer)) {
         this.resourceAccess = new Map(this.resourceAccess).set(resource.id, {
           state: 'error',
-          canManageAccess: false
+          canManageAccess: false,
+          canDelete: false
         })
       }
     }
@@ -570,6 +595,9 @@ export default class FolderPaneContainer extends WebComponent {
           .handleAccessClick=${() => this.openAccessControls(resource)}
           .showAccessInMenu=${true}
           .canManageAccess=${this.resourceAccess.get(resource.id)?.canManageAccess === true}
+          .handleDeleteClick=${this.resourceAccess.get(resource.id)?.canDelete === true
+            ? () => this.deleteResource(resource)
+            : undefined}
           .menuItems=${this.resourceActionMenuItems.get(resource.id) || []}
           @click=${() => this.handleResourceActionsMenuClick(resource)}
         ></solid-ui-resource-actions-menu>

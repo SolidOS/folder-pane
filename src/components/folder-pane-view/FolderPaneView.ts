@@ -342,7 +342,7 @@ export default class FolderPaneView extends WebComponent {
       requestAnimationFrame(() => addButton?.focus())
     }
     try {
-      const name = await new Promise<string | undefined>(resolve => {
+      const name = await new Promise<string | false | undefined>(resolve => {
         showDialog(FolderPaneCreateDialog, {
           props: { label: paneName },
           onClose: resolve

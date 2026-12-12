@@ -178,7 +178,9 @@ describe('folder pane layout state', () => {
     const store = graph()
     const resourceLogic = {
       isContainer: (resource: typeof root) => resource.uri.endsWith('/'),
-      fetchMetadata: vi.fn(async () => ({ access: { canEdit: true, canManageAccess: true } }))
+      fetchMetadataWithDelete: vi.fn(async () => ({
+        access: { canEdit: true, canManageAccess: true, canDelete: true }
+      }))
     }
     view.browserContext = {
       session: { store, logic: { resource: resourceLogic }, paneRegistry: { list: [] } }
@@ -195,7 +197,7 @@ describe('folder pane layout state', () => {
     expect(header.renderRoot.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe(label)
     const menu = header.renderRoot.querySelector('solid-ui-resource-actions-menu')
     expect(menu?.subjectUri).toBe(actionTarget.uri)
-    await vi.waitFor(() => expect(resourceLogic.fetchMetadata).toHaveBeenCalledWith(actionTarget))
+    await vi.waitFor(() => expect(resourceLogic.fetchMetadataWithDelete).toHaveBeenCalledWith(actionTarget))
   })
 
   it('labels a named subject breadcrumb root by its container name', async () => {
