@@ -8,10 +8,14 @@ import { authSession, solidLogicSingleton } from 'solid-logic'
 import FolderPaneContainer from '../src/components/folder-pane-container/FolderPaneContainer'
 import FolderPaneStorageHeader from '../src/components/folder-pane-storage-header/FolderPaneStorageHeader'
 import * as resourceActionItems from '../src/resourceActionItems'
+import { createRequestQueue } from '../src/requestQueue'
+import { resourceAccessCache } from '../src/accessCache'
+import * as debug from '../src/debug'
 
 afterEach(() => {
   document.body.replaceChildren()
   vi.restoreAllMocks()
+  resourceAccessCache.clear()
 })
 
 describe('folder menu access after identity changes', () => {
@@ -90,5 +94,69 @@ describe('folder menu access after identity changes', () => {
     setCanDelete(true)
     events.emit('sessionRestore')
     await vi.waitFor(() => expect(menu()?.handleDeleteClick).toBeTypeOf('function'))
+  })
+
+  function createContainerDetails () {
+    const { root, context, resourceLogic } = createContext()
+    const container = new FolderPaneContainer()
+    container.browserContext = context
+    vi.spyOn(context.session.store.fetcher, 'load').mockResolvedValue(undefined)
+    vi.spyOn(context.session.store.fetcher, 'getHeader').mockReturnValue(['user="read control", public="read"'])
+    const resource = { id: root.uri, subject: root, parentId: null, isContainer: true }
+    return { container, resource, resourceLogic }
+  }
+
+  it('retains stored WAC permissions with Delete disabled when container metadata fails', async () => {
+    const { container, resource, resourceLogic } = createContainerDetails()
+    const failure = new Error('Metadata unavailable')
+    resourceLogic.fetchMetadataWithDelete.mockRejectedValue(failure)
+    const warn = vi.spyOn(debug, 'warn').mockImplementation(() => {})
+
+    await expect(container['loadContainerDetails'](resource)).resolves.toBeUndefined()
+
+    const access = { state: 'public', canManageAccess: true, canDelete: false }
+    expect(container['resourceAccess'].get(resource.id)).toEqual(access)
+    expect(resourceAccessCache.get(container['viewer'], resource.id)).toEqual(access)
+    expect(warn).toHaveBeenCalledWith('Unable to load folder-pane container deletion metadata', failure)
+  })
+
+  it('queues container metadata behind other details and retries rate-limited lookups', async () => {
+    const { container, resource, resourceLogic } = createContainerDetails()
+    container['detailsQueue'] = createRequestQueue({ concurrency: 1, wait: async () => {} })
+    container['memberLoad'].set(resource.id, 'loaded')
+    let release!: () => void
+    const blocker = container['detailsQueue'].run(() => new Promise<void>(resolve => { release = resolve }))
+    resourceLogic.fetchMetadataWithDelete.mockRejectedValueOnce(new Error('Status: 429'))
+
+    const loading = container['loadContainerDetails'](resource)
+    await Promise.resolve()
+    expect(resourceLogic.fetchMetadataWithDelete).not.toHaveBeenCalled()
+    release()
+    await blocker
+    await loading
+
+    expect(resourceLogic.fetchMetadataWithDelete).toHaveBeenCalledTimes(2)
+    expect(container['resourceAccess'].get(resource.id)).toEqual({
+      state: 'public', canManageAccess: true, canDelete: true
+    })
+  })
+
+  it.each([false, true])('ignores stale container metadata after an identity change (failure: %s)', async failure => {
+    const { container, resource, resourceLogic } = createContainerDetails()
+    container['memberLoad'].set(resource.id, 'loaded')
+    let finish!: () => void
+    resourceLogic.fetchMetadataWithDelete.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => failure ? reject(new Error('Metadata unavailable')) : resolve({
+        access: { canEdit: true, canManageAccess: false, isPublic: false, isPublicKnown: true, canDelete: true }
+      })
+    }))
+    const loading = container['loadContainerDetails'](resource)
+    await vi.waitFor(() => expect(resourceLogic.fetchMetadataWithDelete).toHaveBeenCalledOnce())
+    container['handleAuthChange']()
+    finish()
+    await expect(loading).resolves.toBeUndefined()
+
+    expect(container['resourceAccess'].has(resource.id)).toBe(false)
+    expect(resourceAccessCache.get(container['viewer'], resource.id)).toBeUndefined()
   })
 })

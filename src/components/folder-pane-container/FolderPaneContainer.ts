@@ -21,7 +21,7 @@ import {
   type FolderPaneResourceLogic
 } from '../../helpers'
 import { createRequestQueue } from '../../requestQueue'
-import * as debug from '../../debug'
+import { warn } from '../../debug'
 import 'solid-ui/components/resource-actions-menu'
 import '~icons/lucide/file'
 import '~icons/lucide/file-box'
@@ -271,13 +271,21 @@ export default class FolderPaneContainer extends WebComponent {
       this.browserContext.session.store.fetcher.getHeader(resource.subject, 'wac-allow')
     )
     if (stored) {
-      const metadata = await this.browserContext.session.logic.resource.fetchMetadataWithDelete(resource.subject)
+      const resourceLogic = this.browserContext.session.logic.resource
+      let canDelete = false
+      try {
+        const metadata = await this.detailsQueue.run(() => resourceLogic.fetchMetadataWithDelete(resource.subject))
+        canDelete = metadata.access.canDelete
+      } catch (error) {
+        if (!this.isCurrentAccessRequest(generation, authGeneration, viewer)) return
+        warn('Unable to load folder-pane container deletion metadata', error)
+      }
       if (!this.isCurrentAccessRequest(generation, authGeneration, viewer)) return
       this.setResourceAccess(resource, {
         state: stored.isPublic ? 'public' : 'private',
         canManageAccess: stored.canManageAccess,
-        canDelete: metadata.access.canDelete
-      })
+        canDelete
+      }, authGeneration, viewer, generation)
     } else if (memberState === 'error') {
       this.resourceAccess = new Map(this.resourceAccess).set(resource.id, { state: 'error', canManageAccess: false, canDelete: false })
     } else {
@@ -308,7 +316,7 @@ export default class FolderPaneContainer extends WebComponent {
       this.memberLoad = new Map(this.memberLoad).set(resource.id, 'loaded')
     } catch (error) {
       if (!this.isCurrentAccessRequest(generation, authGeneration, viewer)) return
-      debug.warn('Unable to load folder-pane container member count', error)
+      warn('Unable to load folder-pane container member count', error)
       const message = error instanceof Error ? error.message : String(error)
       const state = /parse|syntax|turtle|unexpected token/i.test(message) ? 'parse-error' : 'error'
       this.memberLoad = new Map(this.memberLoad).set(resource.id, state)
@@ -445,7 +453,7 @@ export default class FolderPaneContainer extends WebComponent {
       } catch (error) {
         await this.loadResources()
         this.loadError = 'The folder could not be refreshed. Showing the last known listing.'
-        debug.warn('Unable to refresh folder-pane container', error)
+        warn('Unable to refresh folder-pane container', error)
         return
       }
     }
@@ -538,7 +546,7 @@ export default class FolderPaneContainer extends WebComponent {
     const accessMetadata = this.browserContext.session.logic.resource.fetchMetadataWithDelete(resource.subject)
       .then(metadata => metadata.access)
       .catch(error => {
-        debug.warn('Unable to load folder-pane access metadata for resource actions', error)
+        warn('Unable to load folder-pane access metadata for resource actions', error)
         return undefined
       })
     try {
@@ -560,7 +568,7 @@ export default class FolderPaneContainer extends WebComponent {
     } catch (error) {
       if (!this.isCurrentAccessRequest(resourceGeneration, authGeneration, viewer)) return
       this.resourceActionMenuLoads.set(resource.id, 'error')
-      debug.warn('Unable to load resource panes for folder-pane action menu', error)
+      warn('Unable to load resource panes for folder-pane action menu', error)
     } finally {
       const access = await accessMetadata
       if (this.isCurrentAccessRequest(resourceGeneration, authGeneration, viewer) && access) {
