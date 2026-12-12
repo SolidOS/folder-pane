@@ -1,6 +1,6 @@
 /**
- * Short-lived memory of the public/private indicator for listed resources, so
- * revisiting a folder does not send a HEAD (and CORS preflight) per file again.
+ * Short-lived memory of access metadata for listed resources, so revisiting a
+ * folder does not repeat the same access requests.
  *
  * Entries are per viewer because access depends on who is asking. Only
  * confirmed public/private answers are kept; content is never cached here.
@@ -8,6 +8,7 @@
 export type CachedResourceAccess = {
   state: 'public' | 'private'
   canManageAccess: boolean
+  canDelete: boolean
 }
 
 type AccessCacheOptions = {
@@ -38,12 +39,16 @@ export function createAccessCache ({
       return entry.value
     },
 
-    set (viewer: string | undefined, uri: string, value: { state: string, canManageAccess: boolean }) {
+    set (viewer: string | undefined, uri: string, value: { state: string, canManageAccess: boolean, canDelete: boolean }) {
       const key = keyFor(viewer, uri)
       entries.delete(key)
       if (value.state !== 'public' && value.state !== 'private') return
       entries.set(key, {
-        value: { state: value.state, canManageAccess: value.canManageAccess },
+        value: {
+          state: value.state,
+          canManageAccess: value.canManageAccess,
+          canDelete: value.canDelete
+        },
         expiresAt: now() + ttlMs
       })
       while (entries.size > maxEntries) {

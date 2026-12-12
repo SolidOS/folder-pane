@@ -342,7 +342,7 @@ export default class FolderPaneView extends WebComponent {
       requestAnimationFrame(() => addButton?.focus())
     }
     try {
-      const name = await new Promise<string | undefined>(resolve => {
+      const name = await new Promise<string | false | undefined>(resolve => {
         showDialog(FolderPaneCreateDialog, {
           props: { label: paneName },
           onClose: resolve
@@ -432,7 +432,9 @@ export default class FolderPaneView extends WebComponent {
       void containerView?.refresh?.()
     }
 
-    if (!this.selectedResource?.sameTerm(resource)) return
+    const selectedApplicationContainer = this.selectedResource &&
+      getApplicationContainerForSubject(this.selectedResource)
+    if (!this.selectedResource?.sameTerm(resource) && selectedApplicationContainer !== resource.uri) return
     this.renderGeneration = invalidateRenderRequest(this.renderGeneration)
     const container = parent ?? this.subject
     if (container) {
