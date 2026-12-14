@@ -36,6 +36,31 @@ describe('folder pane layout state', () => {
     expect(view.querySelectorAll('folder-pane-sidebar')).toHaveLength(1)
   })
 
+  it('passes the pane-registry layout to its header, content and container', async () => {
+    const view = document.createElement('folder-pane-view') as FolderPaneView
+    view.layout = 'mobile'
+    view.subject = namedNode('http://localhost:3100/sharon/public/')
+    document.body.append(view)
+    await view.updateComplete
+    view['renderContainerView'](view.subject)
+    await view.updateComplete
+
+    const header = view.querySelector('folder-pane-storage-header')!
+    const content = view.querySelector('folder-pane-content')!
+    const container = view.querySelector('folder-pane-container') as FolderPaneContainer
+    expect(view.getAttribute('layout')).toBe('mobile')
+    expect(header.getAttribute('layout')).toBe('mobile')
+    expect(content.getAttribute('layout')).toBe('mobile')
+    expect(container.layout).toBe('mobile')
+
+    view.layout = 'desktop'
+    await view.updateComplete
+    await container.updateComplete
+    expect(header.getAttribute('layout')).toBe('desktop')
+    expect(content.getAttribute('layout')).toBe('desktop')
+    expect(container.getAttribute('layout')).toBe('desktop')
+  })
+
   it('shows the storage toolbar above a standalone container without a sidebar or file-explorer header', async () => {
     const view = document.createElement('folder-pane-view') as FolderPaneView
     view.fullView = true

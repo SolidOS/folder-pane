@@ -3,7 +3,7 @@ import { property } from 'lit/decorators.js'
 import { state } from 'lit/decorators.js'
 import { ref } from 'lit/directives/ref.js'
 import { repeat } from 'lit/directives/repeat.js'
-import type { DataBrowserContext } from 'pane-registry'
+import type { DataBrowserContext, LayoutMode } from 'pane-registry'
 import type { NamedNode } from 'rdflib'
 import type { SolidLogic } from 'solid-logic'
 import { customElement, showDialog, utils, WebComponent, widgets } from 'solid-ui'
@@ -67,6 +67,9 @@ export default class FolderPaneContainer extends WebComponent {
 
   @property({ type: Boolean, attribute: 'upload-busy' })
   accessor uploadBusy = false
+
+  @property({ reflect: true })
+  accessor layout: LayoutMode = 'desktop'
 
   @state()
   private accessor resourceActionMenuItems = new Map<string, ResourceActionMenuItem[]>()
@@ -494,7 +497,7 @@ export default class FolderPaneContainer extends WebComponent {
   private openAccessControls (resource: Resource) {
     resourceAccessCache.delete(resource.subject.uri)
     showDialog(AccessControlModal, {
-      props: { subjectUri: resource.subject.uri },
+      props: { subjectUri: resource.subject.uri, layout: this.layout },
       onClose: () => { void this.refresh(false) }
     })
   }

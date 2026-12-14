@@ -491,3 +491,50 @@ solid-ui-file-explorer-provider > .exceptionPane {
     height: var(--icon-sm, 1.5em);
   }
 }
+
+.folder-pane[data-layout='mobile'] {
+  height: auto;
+  overflow: visible;
+  margin-top: var(--spacing-2xs, 0.25em);
+  margin-bottom: var(--spacing-2xs, 0.25em);
+}
+
+.folder-pane[data-layout='mobile'] folder-pane-view {
+  height: auto;
+}
+
+.folder-pane[data-layout='mobile'] .folder-pane-main-content,
+.folder-pane[data-layout='mobile'] .folder-pane-full-view {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
+.folder-pane[data-layout='mobile'] .folder-pane-main-content {
+  border: 0;
+}
+
+.folder-pane[data-layout='mobile'] folder-pane-sidebar,
+.folder-pane[data-layout='mobile'] .folder-pane-sidebar-resizer {
+  display: none;
+}
+
+.folder-pane[data-layout='mobile'] .folder-pane-content-column {
+  width: 100%;
+  min-height: 0;
+  overflow: visible;
+}
+
+.folder-pane[data-layout='mobile'] solid-ui-file-explorer-provider,
+.folder-pane[data-layout='mobile'] solid-ui-file-explorer-provider > .paneDiv,
+.folder-pane[data-layout='mobile'] solid-ui-file-explorer-provider > .exceptionPane {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
+.folder-pane[data-layout='mobile'] .folder-pane-explicit-drop-icon {
+  width: var(--icon-sm, 1.5em);
+  height: var(--icon-sm, 1.5em);
+}

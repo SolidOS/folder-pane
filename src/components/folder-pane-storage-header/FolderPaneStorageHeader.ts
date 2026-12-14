@@ -1,7 +1,7 @@
 import { html, nothing } from 'lit'
 import { property, state } from 'lit/decorators.js'
 import type { PropertyValues } from 'lit'
-import type { DataBrowserContext, PaneDefinition } from 'pane-registry'
+import type { DataBrowserContext, LayoutMode, PaneDefinition } from 'pane-registry'
 import type { SolidLogic } from 'solid-logic'
 import { customElement, login, showDialog, WebComponent } from 'solid-ui'
 import AccessControlModal from 'solid-ui/components/access-control-modal'
@@ -59,6 +59,9 @@ export default class FolderPaneStorageHeader extends WebComponent {
 
   @property({ type: Boolean })
   accessor showViewControls = false
+
+  @property({ reflect: true })
+  accessor layout: LayoutMode = 'desktop'
 
   @state()
   accessor availablePanes: PaneDefinition[] = []
@@ -186,7 +189,7 @@ export default class FolderPaneStorageHeader extends WebComponent {
     if (!resource) return
     resourceAccessCache.delete(resource.uri)
     showDialog(AccessControlModal, {
-      props: { subjectUri: resource.uri },
+      props: { subjectUri: resource.uri, layout: this.layout },
       onClose: () => { void this.loadResourceActions() }
     })
   }

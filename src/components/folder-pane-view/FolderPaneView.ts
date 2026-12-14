@@ -4,7 +4,7 @@ import { resourceAccessCache } from '../../accessCache'
 import { html, nothing } from 'lit'
 import { property, query, state } from 'lit/decorators.js'
 import type { PropertyValues } from 'lit'
-import type { DataBrowserContext, PaneDefinition } from 'pane-registry'
+import type { DataBrowserContext, LayoutMode, PaneDefinition } from 'pane-registry'
 import '../folder-pane-container'
 import '../folder-pane-sidebar'
 import '../folder-pane-content'
@@ -100,6 +100,9 @@ export default class FolderPaneView extends WebComponent {
 
   @property({ type: Boolean, attribute: 'full-view' })
   accessor fullView = false
+
+  @property({ reflect: true })
+  accessor layout: LayoutMode = 'desktop'
 
   @state()
   accessor selectedResource: NamedNode | undefined = undefined
@@ -518,6 +521,11 @@ export default class FolderPaneView extends WebComponent {
   }
 
   protected updated (changedProperties: PropertyValues<this>) {
+    if (changedProperties.has('layout')) {
+      const containerView = this.resourceTarget?.querySelector<FolderPaneContainer>(':scope > folder-pane-container')
+      if (containerView) containerView.layout = this.layout
+    }
+
     if (
       (changedProperties.has('subject') || changedProperties.has('browserContext')) &&
       this.subject
@@ -583,6 +591,10 @@ export default class FolderPaneView extends WebComponent {
     const store = this.store
     if (!store) return
     const fetcher = store.fetcher
+    const document = resource.doc()
+    const previousStatements = store.statementsMatching(
+      undefined, undefined, undefined, document
+    ).slice()
     // A failed request can be cached by rdflib. Do not clear it during normal
     // navigation: persistent failures such as CORS errors should settle once
     // instead of causing a new request on every render. An explicit retry is
@@ -591,6 +603,15 @@ export default class FolderPaneView extends WebComponent {
     try {
       await fetcher.load(resource)
     } catch (error) {
+      if (previousStatements.length > 0) {
+        fetcher.unload?.(resource)
+        store.removeMatches(undefined, undefined, undefined, document)
+        previousStatements.forEach(statement => {
+          store.add(statement.subject, statement.predicate, statement.object, statement.graph)
+        })
+        log.warn('Unable to refresh resource; keeping the last known content: ' + error)
+        return
+      }
       if (!retryFailed || !isAccessDeniedError(error) || !authn.currentUser()) throw error
       await fetcher.load(resource, { force: true, clearPreviousData: true })
     }
@@ -809,6 +830,7 @@ export default class FolderPaneView extends WebComponent {
     containerView.uploadBusy = this.creationInFlight
     containerView.view = this.containerView
     containerView.searchQuery = this.searchQuery
+    containerView.layout = this.layout
 
     this.showingContainer = true
     target.replaceChildren(containerView)
@@ -1428,6 +1450,7 @@ export default class FolderPaneView extends WebComponent {
             ${this.renderContentError()}
             <folder-pane-content
               role="region"
+              .layout=${this.layout}
               aria-label="Folder content"
               ?hidden=${!!this.contentError}
               aria-busy=${String(this.contentBusy)}
@@ -1463,6 +1486,7 @@ export default class FolderPaneView extends WebComponent {
         .searchQuery=${this.searchQuery}
         .canCreate=${this.canCreate}
         .showViewControls=${this.showingContainer}
+        .layout=${this.layout}
         @folder-pane-select-home=${this.handleSelectHome}
         @folder-pane-select-resource=${this.handleSelectBreadcrumbResource}
         @folder-pane-change-view=${this.handleContainerViewChange}
