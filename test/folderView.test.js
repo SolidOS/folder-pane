@@ -1,6 +1,8 @@
+// @vitest-environment jsdom
+
 import { describe, expect, it, vi } from 'vitest'
 import { graph, sym } from 'rdflib'
-import folderPane, { folderViewFor } from '../src/folderPane'
+import folderPane, { folderViewFor, resolveLayout } from '../src/folderPane'
 
 vi.mock('solid-ui', async () => {
   const { Namespace } = await import('rdflib')
@@ -42,6 +44,39 @@ describe('folder views', () => {
   it('shows the whole explorer otherwise, or for an unknown view', () => {
     expect(folderViewFor({})).toBe('explorer')
     expect(folderViewFor({ folderView: 'other', solo: false })).toBe('explorer')
+  })
+
+  it('uses the pane-registry layout before the viewport width', () => {
+    vi.stubGlobal('innerWidth', 390)
+    try {
+      expect(resolveLayout({ environment: { layout: 'desktop' } })).toBe('desktop')
+      expect(resolveLayout({})).toBe('mobile')
+      vi.stubGlobal('innerWidth', 1280)
+      expect(resolveLayout({ environment: { layout: 'mobile' } })).toBe('mobile')
+      expect(resolveLayout({})).toBe('desktop')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('follows a host layout change without being re-rendered', () => {
+    const context = { dom: document, environment: { layout: 'mobile' } }
+    const root = folderPane.render(sym('https://pod.example/folder/'), context)
+    const view = root.querySelector('folder-pane-view')
+    expect(root.dataset.layout).toBe('mobile')
+    expect(view.layout).toBe('mobile')
+
+    document.body.append(root)
+    context.environment.layout = 'desktop'
+    window.dispatchEvent(new CustomEvent('mashlib:layoutchange'))
+    expect(root.dataset.layout).toBe('desktop')
+    expect(view.layout).toBe('desktop')
+
+    root.remove()
+    window.dispatchEvent(new CustomEvent('mashlib:layoutchange'))
+    context.environment.layout = 'mobile'
+    window.dispatchEvent(new CustomEvent('mashlib:layoutchange'))
+    expect(root.dataset.layout).toBe('desktop')
   })
 
   it('is relevant for an empty folder URL without containment or type triples', () => {

@@ -32,3 +32,11 @@
     overflow: visible;
   }
 }
+
+:host([layout='mobile']) {
+  & {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+}
