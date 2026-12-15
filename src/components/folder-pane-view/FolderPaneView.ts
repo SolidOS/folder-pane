@@ -603,7 +603,11 @@ export default class FolderPaneView extends WebComponent {
     try {
       await fetcher.load(resource)
     } catch (error) {
-      if (previousStatements.length > 0 && !isAccessDeniedError(error)) {
+      const response = typeof error === 'object' && error !== null
+        ? error as { status?: number, response?: { status?: number } }
+        : undefined
+      const status = response?.status ?? response?.response?.status
+      if (previousStatements.length > 0 && !isAccessDeniedError(error) && status !== 404 && status !== 410) {
         store.removeMatches(undefined, undefined, undefined, document)
         previousStatements.forEach(statement => {
           store.add(statement.subject, statement.predicate, statement.object, statement.graph)
