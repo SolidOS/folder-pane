@@ -112,10 +112,12 @@ export default {
         applyLayout()
       } else if (mounted) {
         resizeObserver?.disconnect()
+        view?.removeEventListener('resize', syncLayout)
         view?.removeEventListener(LAYOUT_CHANGE_EVENT, syncLayout)
       }
     }
     resizeObserver?.observe(div)
+    view?.addEventListener('resize', syncLayout)
     view?.addEventListener(LAYOUT_CHANGE_EVENT, syncLayout)
 
     return div

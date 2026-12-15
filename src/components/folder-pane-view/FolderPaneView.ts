@@ -603,8 +603,7 @@ export default class FolderPaneView extends WebComponent {
     try {
       await fetcher.load(resource)
     } catch (error) {
-      if (previousStatements.length > 0) {
-        fetcher.unload?.(resource)
+      if (previousStatements.length > 0 && !isAccessDeniedError(error)) {
         store.removeMatches(undefined, undefined, undefined, document)
         previousStatements.forEach(statement => {
           store.add(statement.subject, statement.predicate, statement.object, statement.graph)
