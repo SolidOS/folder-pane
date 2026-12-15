@@ -270,7 +270,7 @@
   }
 
   @media (max-width: 768px) {
-    :host(:not([layout])) {
+    &:not([layout]) {
       & {
         height: auto;
         min-height: 0;
@@ -387,7 +387,7 @@
   }
 
   @media (max-width: 768px) {
-    :host(:not([layout])) {
+    &:not([layout]) {
       .resource-list-main {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
