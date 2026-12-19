@@ -54,7 +54,7 @@ folder-pane-view {
   flex: 1 1 auto;
   /* Bounded height so the sidebar and content columns scroll independently. */
   height: 80vh;
-  min-height: 32rem;
+  min-height: 512px;
   overflow: hidden;
   min-width: 0;
   border-radius: 5px;
@@ -340,7 +340,6 @@ solid-ui-file-explorer-provider > .exceptionPane {
   flex: 0 0 auto;
   gap: 8px;
   padding: 8px 12px;
-  border-top: 1px solid var(--color-border, #ddd);
   text-align: left;
 }
 
@@ -409,7 +408,7 @@ solid-ui-file-explorer-provider > .exceptionPane {
 .folder-pane-status[data-status="progress"] .folder-pane-status-message {
   flex: 1 1 auto;
   width: 100%;
-  min-height: 8rem;
+  min-height: 128px;
   align-items: center;
   justify-content: center;
   border: 0 !important;
@@ -426,29 +425,28 @@ solid-ui-file-explorer-provider > .exceptionPane {
 
 .folder-pane-drop-target {
   display: inline-block;
-  width: var(--icon-base, 2em);
-  min-width: var(--icon-base, 2em);
-  max-width: var(--icon-base, 2em);
-  height: var(--icon-base, 2em);
-  min-height: var(--icon-base, 2em);
-  max-height: var(--icon-base, 2em);
+  width: 32px;
+  min-width: 32px;
+  max-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
   padding: 0 !important;
   margin: 0 !important;
   box-sizing: content-box;
-  flex: 0 0 var(--icon-base, 2em);
+  flex: 0 0 32px;
 }
 
 .folder-pane-explicit-drop-icon {
-  width: var(--icon-base, 2em);
-  height: var(--icon-base, 2em);
+  width: 32px;
+  height: 32px;
 }
 
 @media (max-width: 768px) {
   .folder-pane {
     height: auto;
     overflow: visible;
-    margin-top: var(--spacing-2xs, 0.25em);
-    margin-bottom: var(--spacing-2xs, 0.25em);
+    margin: 4px 0;
   }
 
   folder-pane-view {
@@ -487,16 +485,15 @@ solid-ui-file-explorer-provider > .exceptionPane {
   }
 
   .folder-pane-explicit-drop-icon {
-    width: var(--icon-sm, 1.5em);
-    height: var(--icon-sm, 1.5em);
+    width: 24px;
+    height: 24px;
   }
 }
 
 .folder-pane[data-layout='mobile'] {
   height: auto;
   overflow: visible;
-  margin-top: var(--spacing-2xs, 0.25em);
-  margin-bottom: var(--spacing-2xs, 0.25em);
+  margin: 4px 0;
 }
 
 .folder-pane[data-layout='mobile'] folder-pane-view {
@@ -535,6 +532,6 @@ solid-ui-file-explorer-provider > .exceptionPane {
 }
 
 .folder-pane[data-layout='mobile'] .folder-pane-explicit-drop-icon {
-  width: var(--icon-sm, 1.5em);
-  height: var(--icon-sm, 1.5em);
+  width: 24px;
+  height: 24px;
 }
