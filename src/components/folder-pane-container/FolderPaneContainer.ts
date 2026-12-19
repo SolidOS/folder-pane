@@ -637,11 +637,20 @@ export default class FolderPaneContainer extends WebComponent {
           canDelete: access.canDelete
         }, authGeneration, viewer, resourceGeneration)
       } else if (this.isCurrentAccessRequest(resourceGeneration, authGeneration, viewer)) {
-        this.resourceAccess = new Map(this.resourceAccess).set(resource.id, {
-          state: 'error',
-          canManageAccess: false,
-          canDelete: false
-        })
+        const stored = readStoredWacAllow(
+          this.browserContext.session.store.fetcher.getHeader(resource.subject, 'wac-allow')
+        )
+        this.setResourceAccess(resource, stored
+          ? {
+              state: stored.isPublic ? 'public' : 'private',
+              canManageAccess: stored.canManageAccess,
+              canDelete: false
+            }
+          : {
+              state: 'error',
+              canManageAccess: false,
+              canDelete: false
+            }, authGeneration, viewer, resourceGeneration)
       }
     }
   }

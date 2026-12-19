@@ -14,19 +14,17 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-}
 
-:host([hidden]) {
-  display: none;
-}
+  &[hidden] {
+    display: none;
+  }
 
-::slotted(*) {
-  flex: 1 1 auto;
-  min-height: 0;
-}
+  ::slotted(*) {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
 
-@media (max-width: 768px) {
-  & {
+  @media (max-width: 768px) {
     height: auto;
     min-height: 0;
     overflow: visible;
@@ -34,9 +32,7 @@
 }
 
 :host([layout='mobile']) {
-  & {
-    height: auto;
-    min-height: 0;
-    overflow: visible;
-  }
+  height: auto;
+  min-height: 0;
+  overflow: visible;
 }

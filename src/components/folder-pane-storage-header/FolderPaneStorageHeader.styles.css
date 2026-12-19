@@ -218,7 +218,7 @@
 }
 
 @media (max-width: 768px) {
-  :host(:not([layout])) {
+  :host {
     .folder-pane-storage-header {
       flex-wrap: nowrap;
       align-items: flex-start;
