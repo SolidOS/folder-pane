@@ -195,6 +195,7 @@ describe('mintPaneInstance', () => {
     })).rejects.toThrow('result is uncertain')
     expect(mintNew).not.toHaveBeenCalled()
     expect(message(statusArea).dataset.status).toBe('error')
+    expect(message(statusArea).children[0].tagName).toBe('SOLID-UI-ERROR-STATE')
   })
 
   it('does not mint into a known existing server-assigned container', async () => {
