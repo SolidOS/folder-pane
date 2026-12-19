@@ -6,7 +6,8 @@ import { repeat } from 'lit/directives/repeat.js'
 import type { DataBrowserContext, LayoutMode } from 'pane-registry'
 import type { NamedNode } from 'rdflib'
 import type { SolidLogic } from 'solid-logic'
-import { customElement, showDialog, utils, WebComponent, widgets } from 'solid-ui'
+import { customElement, getPreferredPane, getRelevantPanes, resolvePaneIcon, showDialog, utils, WebComponent, widgets } from 'solid-ui'
+import type { PaneMenuPane } from 'solid-ui'
 import AccessControlModal from 'solid-ui/components/access-control-modal'
 import { requestResourceDeletion } from 'solid-ui/components/resource-actions-menu'
 import type { Resource } from '../../types'
@@ -21,7 +22,7 @@ import {
   type FolderPaneResourceLogic
 } from '../../helpers'
 import { createRequestQueue } from '../../requestQueue'
-import { warn } from '../../debug'
+import { log, warn } from '../../debug'
 import 'solid-ui/components/resource-actions-menu'
 import '~icons/lucide/file'
 import '~icons/lucide/file-box'
@@ -84,6 +85,10 @@ export default class FolderPaneContainer extends WebComponent {
 
   @state()
   private accessor memberLoad = new Map<string, 'loading' | 'loaded' | 'parse-error' | 'error'>()
+
+  @state()
+  private accessor gridPaneIcons = new Map<string, string | undefined>()
+  private gridPaneIconLoads = new Set<string>()
 
   @state()
   private accessor loading = true
@@ -241,7 +246,50 @@ export default class FolderPaneContainer extends WebComponent {
       void this.loadContainerDetails(resource, this.resourceGeneration, authGeneration, viewer)
     } else {
       void this.loadResourceAccess(resource, this.resourceGeneration, authGeneration, viewer)
+      if (this.view === 'grid') {
+        void this.loadGridPaneIcon(resource, this.resourceGeneration, authGeneration, viewer)
+      }
     }
+  }
+
+  private async loadGridPaneIcon (resource: Resource, generation: number, authGeneration: number, viewer: string | undefined) {
+    const context = this.browserContext
+    if (!context || this.gridPaneIcons.has(resource.id)) return
+    this.gridPaneIcons.set(resource.id, undefined)
+    this.gridPaneIconLoads.add(resource.id)
+
+    try {
+      const icon = await this.detailsQueue.run(async () => {
+        if (!this.isCurrentAccessRequest(generation, authGeneration, viewer)) return
+        const panes = await getRelevantPanes(resource.subject, context)
+        if (!this.isCurrentAccessRequest(generation, authGeneration, viewer)) return
+        const pane: PaneMenuPane | undefined = getPreferredPane(resource.subject, context, panes)
+        if (!pane) return
+        return resolvePaneIcon(pane, resource.subject, context)
+      })
+      if (icon && this.isCurrentAccessRequest(generation, authGeneration, viewer)) {
+        this.gridPaneIcons = new Map(this.gridPaneIcons).set(resource.id, icon)
+      }
+    } catch (error) {
+      if (this.isCurrentAccessRequest(generation, authGeneration, viewer)) {
+        log('Unable to resolve optional folder grid pane icon', error)
+      }
+    } finally {
+      this.gridPaneIconLoads.delete(resource.id)
+      if (this.isCurrentAccessRequest(generation, authGeneration, viewer) &&
+        !this.gridPaneIcons.get(resource.id)) {
+        this.updateGridPaneIconFromMenu(resource, this.resourceActionMenuItems.get(resource.id) || [])
+      }
+    }
+  }
+
+  private updateGridPaneIconFromMenu (resource: Resource, items: ResourceActionMenuItem[]) {
+    if (this.view !== 'grid' || resource.isContainer) return
+    const icon = items[0]?.icon
+    if (!icon) return
+    if (this.gridPaneIconLoads.has(resource.id)) return
+    if (this.gridPaneIcons.get(resource.id)) return
+    this.gridPaneIcons = new Map(this.gridPaneIcons).set(resource.id, icon)
   }
 
   /**
@@ -377,6 +425,7 @@ export default class FolderPaneContainer extends WebComponent {
     this.detailsObserver?.disconnect()
     this.resourceAccess = new Map()
     this.memberLoad = new Map()
+    this.gridPaneIcons = new Map()
   }
 
   private handleAuthChange = () => {
@@ -385,6 +434,7 @@ export default class FolderPaneContainer extends WebComponent {
     this.detailsQueue.clear()
     this.resourceAccess = new Map()
     this.memberLoad = new Map()
+    this.gridPaneIcons = new Map()
     this.resourceActionMenuLoads = new Map()
     this.requestUpdate()
   }
@@ -394,7 +444,12 @@ export default class FolderPaneContainer extends WebComponent {
     const resourcesById = new Map(this.resources.map(resource => [resource.id, resource]))
     const pending = items.filter(item => {
       const resource = resourcesById.get(item.dataset.resourceId!)
-      return resource && ((resource.isContainer && !this.memberLoad.has(resource.id)) || !this.resourceAccess.has(resource.id))
+      return resource && (
+        !this.resourceAccess.has(resource.id) ||
+        (resource.isContainer
+          ? !this.memberLoad.has(resource.id)
+          : this.view === 'grid' && !!this.browserContext && !this.gridPaneIcons.has(resource.id))
+      )
     })
     if (pending.length === 0) return
 
@@ -568,6 +623,7 @@ export default class FolderPaneContainer extends WebComponent {
 
       this.setResourceActionMenuItems(resource, items)
       this.resourceActionMenuLoads.set(resource.id, 'loaded')
+      this.updateGridPaneIconFromMenu(resource, items)
     } catch (error) {
       if (!this.isCurrentAccessRequest(resourceGeneration, authGeneration, viewer)) return
       this.resourceActionMenuLoads.set(resource.id, 'error')
@@ -671,6 +727,7 @@ export default class FolderPaneContainer extends WebComponent {
 
   private renderGridItem (resource: Resource) {
     const label = utils.label(resource.subject)
+    const paneIcon = this.gridPaneIcons.get(resource.id)
     const memberCount = resource.isContainer && this.memberLoad.get(resource.id) === 'loaded'
       ? this.getVisibleMemberCount(resource)
       : -1
@@ -693,7 +750,13 @@ export default class FolderPaneContainer extends WebComponent {
           <span class=${resource.isContainer ? 'resource-grid-icon resource-grid-icon--container' : 'resource-grid-icon'} aria-hidden="true">
             ${resource.isContainer
               ? html`<icon-lucide-folder></icon-lucide-folder>`
-              : html`<icon-lucide-file></icon-lucide-file>`}
+              : paneIcon
+                ? html`<img class="resource-grid-pane-icon" src=${paneIcon} alt="" @error=${() => {
+                  if (this.gridPaneIcons.get(resource.id) === paneIcon) {
+                    this.gridPaneIcons = new Map(this.gridPaneIcons).set(resource.id, undefined)
+                  }
+                }}>`
+                : html`<icon-lucide-file></icon-lucide-file>`}
           </span>
           ${resource.isContainer
             ? html`<span class="resource-grid-label resource-grid-label--container">${label}</span>`
