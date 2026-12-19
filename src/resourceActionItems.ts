@@ -49,11 +49,10 @@ export async function loadResourcePaneMenuItems (
     if (!isCurrent()) return undefined
   }
 
-  const relevanceOptions = { excludedPaneNames: ['sharing'] }
-  const resourcePanes = await getRelevantPanes(resource, context, relevanceOptions)
+  const resourcePanes = await getRelevantPanes(resource, context)
   const applicationPanes = paneSubject.sameTerm(resource)
     ? []
-    : await getRelevantPanes(paneSubject, context, relevanceOptions)
+    : await getRelevantPanes(paneSubject, context)
   if (!isCurrent()) return undefined
   const primaryApplicationPane = getPreferredPane(paneSubject, context, applicationPanes)
   const paneSubjects = new Map<PaneDefinition, NamedNode>(
@@ -62,10 +61,7 @@ export async function loadResourcePaneMenuItems (
   if (primaryApplicationPane) paneSubjects.set(primaryApplicationPane, paneSubject)
   let panes = context.session.paneRegistry.list.filter(pane => paneSubjects.has(pane))
   if (!panes.length) {
-    panes = await getRelevantPanes(resource, context, {
-      ...relevanceOptions,
-      fallbackPaneName: 'internal'
-    })
+    panes = await getRelevantPanes(resource, context, { fallbackPaneName: 'internal' })
   }
   const preferredPane = primaryApplicationPane || getPreferredPane(resource, context, resourcePanes)
   const orderedPanes = preferredPane

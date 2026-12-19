@@ -904,7 +904,6 @@ export default class FolderPaneView extends WebComponent {
     if (!this.browserContext) return
 
     const relevantPanes = await getRelevantPanes(subject, this.browserContext, {
-      excludedPaneNames: ['sharing'],
       fallbackPaneName: 'internal'
     })
     if (options.isCurrent && !options.isCurrent()) return
@@ -1097,7 +1096,6 @@ export default class FolderPaneView extends WebComponent {
         }
 
         const relevantPanes = await getRelevantPanes(selectedResource, browserContext, {
-          excludedPaneNames: ['sharing'],
           fallbackPaneName: 'internal'
         })
         if (!isCurrentSelection(selectedResource)) return
@@ -1168,9 +1166,9 @@ export default class FolderPaneView extends WebComponent {
   ) {
     // `container/index.ttl#this` is rendered exactly like selecting its container,
     // so indexed panes never show the file-explorer header on either route.
-    const useIndexedApplication = !preserveSubject && pane?.name !== 'sharing'
+    const useIndexedApplication = !preserveSubject
     const indexedResource = resource.uri.includes('/index.ttl')
-    const indexedContainerUri = pane?.name !== 'sharing' && (!preserveSubject || indexedResource)
+    const indexedContainerUri = !preserveSubject || indexedResource
       ? getIndexedContainer(resource)
       : undefined
     const indexedContainer = useIndexedApplication && indexedContainerUri && this.store
