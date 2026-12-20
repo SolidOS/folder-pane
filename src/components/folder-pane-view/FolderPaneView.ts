@@ -1197,10 +1197,7 @@ export default class FolderPaneView extends WebComponent {
     // `container/index.ttl#this` is rendered exactly like selecting its container,
     // so indexed panes never show the file-explorer header on either route.
     const useIndexedApplication = !preserveSubject
-    const indexedResource = resource.uri.includes('/index.ttl')
-    const indexedContainerUri = !preserveSubject || indexedResource
-      ? getIndexedContainer(resource)
-      : undefined
+    const indexedContainerUri = preserveSubject ? undefined : getIndexedContainer(resource)
     const indexedContainer = useIndexedApplication && indexedContainerUri && this.store
       ? this.store.sym(indexedContainerUri)
       : undefined

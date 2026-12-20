@@ -84,6 +84,26 @@ describe('folder pane creation navigation', () => {
     expect(render.mock.calls[0][0].uri).toBe(createdSubject.uri)
   })
 
+  it('does not remap an indexed created resource when preserving its subject', () => {
+    const view = new FolderPaneView()
+    const createdSubject = namedNode('https://pod.example/pad/index.ttl#this')
+    const pane = { name: 'pad' } as unknown as PaneDefinition
+    const showResource = vi.spyOn(
+      view as unknown as {
+        showResourceInContentView: (
+          subject: ReturnType<typeof namedNode>,
+          selectedPane?: PaneDefinition,
+          indexRequested?: boolean
+        ) => Promise<void>
+      },
+      'showResourceInContentView'
+    ).mockResolvedValue(undefined)
+
+    view['showSubject'](createdSubject, pane, true)
+
+    expect(showResource).toHaveBeenCalledWith(createdSubject, pane, false, false, false)
+  })
+
   it('resolves a selected schedule container after loading its members', async () => {
     const view = new FolderPaneView()
     const container = namedNode('https://pod.example/schedule/')
