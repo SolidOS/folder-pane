@@ -7,10 +7,10 @@ import './components/folder-pane-view'
 import './components/folder-pane-provider'
 import type FolderPaneView from './components/folder-pane-view/FolderPaneView'
 import type { DataBrowserContext, LayoutMode } from 'pane-registry'
-import { icons } from 'solid-ui'
 import { isJavaScriptFile, isJsonFile, isTurtleFile } from './helpers'
 import './styles/folderPane.css'
 import './styles/utilities.css'
+import folderIcon from './icons/folder.svg'
 
 export { getCreationNoun, getCreationPanes, getPaneLabel } from './helpers'
 
@@ -46,7 +46,7 @@ export function folderViewFor (options: FolderPaneRenderOptions): FolderView {
 }
 
 export default {
-  icon: icons.iconBase + 'noun_973694_expanded.svg',
+  icon: folderIcon,
   name: 'folder',
 
   // Create a new folder in a Solid system,

@@ -195,6 +195,7 @@ describe('mintPaneInstance', () => {
     })).rejects.toThrow('result is uncertain')
     expect(mintNew).not.toHaveBeenCalled()
     expect(message(statusArea).dataset.status).toBe('error')
+    expect(message(statusArea).children[0].tagName).toBe('SOLID-UI-ERROR-STATE')
   })
 
   it('does not mint into a known existing server-assigned container', async () => {
@@ -212,6 +213,25 @@ describe('mintPaneInstance', () => {
       name: 'Tracker', noun: 'tracker', statusArea, dom
     })).rejects.toThrow('existing container location')
     expect(mintNew).not.toHaveBeenCalled()
+  })
+
+  it('mints when a refresh lists the newly created container while the POST is pending', async () => {
+    const { dom, statusArea } = setup()
+    const members = []
+    const fetcher = { webOperation: vi.fn(async () => {
+      members.push(sym(`${container.uri}Tracker/`))
+      return new Response(null, { status: 201, headers: { Location: 'Tracker/' } })
+    }) }
+    const refreshingContext = { session: { store: { sym, fetcher, each: () => [...members] } } }
+    const mintNew = vi.fn(async (_context, options) => ({ ...options, newInstance: sym(`${options.newBase}index.ttl#this`) }))
+
+    const created = await mintPaneInstance({
+      context: refreshingContext, container, pane: { name: 'issue', mintNew },
+      name: 'Tracker', noun: 'tracker', statusArea, dom
+    })
+
+    expect(mintNew).toHaveBeenCalledOnce()
+    expect(created.newBase).toBe('https://pod.example/storage/Tracker/')
   })
 
   it('encodes Unicode creation names in the container Slug header', async () => {

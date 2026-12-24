@@ -33,12 +33,16 @@ export class PaneMintError extends Error {
 type MintNew = NonNullable<PaneDefinition['mintNew']>
 type MintNewResult = Awaited<ReturnType<MintNew>>
 
-function hasKnownDestinationConflict (context: DataBrowserContext, container: NamedNode, newBase: string): boolean {
+function getKnownDestinations (context: DataBrowserContext, container: NamedNode): Set<string> {
   const store = context.session.store
-  if (typeof store.each !== 'function') return false
+  if (typeof store.each !== 'function') return new Set()
   const members = store.each(container, store.sym('http://www.w3.org/ns/ldp#contains')) as NamedNode[]
+  return new Set(members.map(member => member.uri))
+}
+
+function hasKnownDestinationConflict (knownDestinations: Set<string>, newBase: string): boolean {
   const withoutSlash = newBase.endsWith('/') ? newBase.slice(0, -1) : newBase
-  return members.some(member => member.uri === newBase || member.uri === withoutSlash)
+  return knownDestinations.has(newBase) || knownDestinations.has(withoutSlash)
 }
 
 function getNewInstanceBase (container: NamedNode, name: string): string {
@@ -131,7 +135,8 @@ async function createPaneContainer (
   context: DataBrowserContext,
   container: NamedNode,
   normalizedName: string,
-  allowReplacement: boolean
+  allowReplacement: boolean,
+  knownDestinations: Set<string>
 ): Promise<string> {
   const response = await context.session.store.fetcher.webOperation('POST', container.uri, {
     data: ' ',
@@ -166,7 +171,7 @@ async function createPaneContainer (
   if (childPath.length <= 1 || childPath.slice(0, -1).includes('/')) {
     throw new PaneMintError('The server returned a location outside the target folder. The result is uncertain; refresh the folder before retrying.')
   }
-  if (!allowReplacement && hasKnownDestinationConflict(context, container, effectiveNewBase)) {
+  if (!allowReplacement && hasKnownDestinationConflict(knownDestinations, effectiveNewBase)) {
     throw new PaneMintError('The server returned an existing container location. The result is uncertain; refresh the folder before retrying.')
   }
   return effectiveNewBase
@@ -236,7 +241,9 @@ async function mintPaneInstance ({
   paneOutput.className = 'folder-pane-status-pane-output'
 
   const newBase = getNewInstanceBase(container, normalizedName)
-  if (!allowReplacement && hasKnownDestinationConflict(context, container, newBase)) {
+  // Snapshot before the POST: a refresh while it is pending may list the new child itself.
+  const knownDestinations = getKnownDestinations(context, container)
+  if (!allowReplacement && hasKnownDestinationConflict(knownDestinations, newBase)) {
     const message = `A resource named "${normalizedName}" already exists in this folder. Choose a different name; replacement is not enabled.`
     setMintStatus(statusArea, 'error', message)
     throw new PaneMintError(message)
@@ -244,7 +251,7 @@ async function mintPaneInstance ({
   let effectiveNewBase = newBase
   if (createsContainer(pane)) {
     try {
-      effectiveNewBase = await createPaneContainer(context, container, normalizedName, allowReplacement)
+      effectiveNewBase = await createPaneContainer(context, container, normalizedName, allowReplacement, knownDestinations)
     } catch (error) {
       if (error instanceof PaneMintError) {
         setMintStatus(statusArea, 'error', `Unable to create ${noun} "${name}": ${error.message}`)

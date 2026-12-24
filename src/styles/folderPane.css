@@ -21,16 +21,6 @@
   margin-right: 0;
 }
 
-.folder-pane-package-div {
-  display: block;
-  text-align: left;
-  width: 100%;
-  max-width: none;
-  margin-left: 0;
-  margin-right: 0;
-  overflow-x: auto;
-}
-
 .folder-pane--storage folder-pane-storage-header {
   --folder-pane-storage-toolbar-right-padding: 8px;
   --folder-pane-storage-header-mobile-gap: 0;
@@ -54,52 +44,12 @@ folder-pane-view {
   flex: 1 1 auto;
   /* Bounded height so the sidebar and content columns scroll independently. */
   height: 80vh;
-  min-height: 32rem;
+  min-height: 512px;
   overflow: hidden;
   min-width: 0;
   border-radius: 5px;
   border: 1px solid var(--solid-ui-color-gray-200, #cbd5e1);
   background: var(--solid-ui-color-white, #ffffff);
-}
-
-.folder-pane-view-controls {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 5.6px;
-  padding: 10px 0;
-}
-
-.folder-pane-view-controls button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--solid-ui-clickable-area, 42px);
-  height: var(--solid-ui-clickable-area, 42px);
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--solid-ui-color-gray-500, #6a7282);
-  cursor: pointer;
-}
-
-.folder-pane-view-controls button[aria-pressed='true'],
-.folder-pane-view-controls button:hover {
-  background: var(--solid-ui-color-primary-selected, #cbb9ff);
-  color: var(--solid-ui-color-primary, #7c4dff);
-}
-
-.folder-pane-view-controls button:focus-visible {
-  outline: 2px solid var(--solid-ui-color-primary, #7c4dff);
-  outline-offset: -2px;
-}
-
-.folder-pane-view-controls icon-lucide-layout-grid,
-.folder-pane-view-controls icon-lucide-list {
-  width: 16px;
-  height: 16px;
 }
 
 folder-pane-sidebar {
@@ -244,30 +194,6 @@ folder-pane-sidebar {
   display: none;
 }
 
-.folder-pane-access-denied-message {
-  display: flex;
-  box-sizing: border-box;
-  flex: 1 1 auto;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  height: 100%;
-  min-height: 0;
-  padding: 32px;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  overflow: hidden;
-}
-
-.folder-pane-access-denied-message-body {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  max-width: 384px;
-  overflow-wrap: anywhere;
-}
-
 .folder-pane-resource-error {
   display: flex;
   box-sizing: border-box;
@@ -324,23 +250,12 @@ solid-ui-file-explorer-provider > .exceptionPane {
   overflow-y: auto;
 }
 
-.folder-pane-predicate-cell {
-  width: 0;
-  min-width: 0;
-  max-width: 0;
-  padding: 0 !important;
-  margin: 0 !important;
-  border: 0 !important;
-  overflow: hidden;
-}
-
 .folder-pane-status {
   display: flex;
   flex-direction: column;
   flex: 0 0 auto;
   gap: 8px;
   padding: 8px 12px;
-  border-top: 1px solid var(--color-border, #ddd);
   text-align: left;
 }
 
@@ -398,10 +313,6 @@ solid-ui-file-explorer-provider > .exceptionPane {
   right: -4px;
 }
 
-.folder-pane-status-message[data-status="error"] {
-  color: var(--color-error, #b00020);
-}
-
 .folder-pane-status-text {
   flex: 1 1 auto;
 }
@@ -409,7 +320,7 @@ solid-ui-file-explorer-provider > .exceptionPane {
 .folder-pane-status[data-status="progress"] .folder-pane-status-message {
   flex: 1 1 auto;
   width: 100%;
-  min-height: 8rem;
+  min-height: 128px;
   align-items: center;
   justify-content: center;
   border: 0 !important;
@@ -424,31 +335,11 @@ solid-ui-file-explorer-provider > .exceptionPane {
   flex: 0 1 auto;
 }
 
-.folder-pane-drop-target {
-  display: inline-block;
-  width: var(--icon-base, 2em);
-  min-width: var(--icon-base, 2em);
-  max-width: var(--icon-base, 2em);
-  height: var(--icon-base, 2em);
-  min-height: var(--icon-base, 2em);
-  max-height: var(--icon-base, 2em);
-  padding: 0 !important;
-  margin: 0 !important;
-  box-sizing: content-box;
-  flex: 0 0 var(--icon-base, 2em);
-}
-
-.folder-pane-explicit-drop-icon {
-  width: var(--icon-base, 2em);
-  height: var(--icon-base, 2em);
-}
-
 @media (max-width: 768px) {
   .folder-pane {
     height: auto;
     overflow: visible;
-    margin-top: var(--spacing-2xs, 0.25em);
-    margin-bottom: var(--spacing-2xs, 0.25em);
+    margin: 4px 0;
   }
 
   folder-pane-view {
@@ -486,17 +377,12 @@ solid-ui-file-explorer-provider > .exceptionPane {
     overflow: visible;
   }
 
-  .folder-pane-explicit-drop-icon {
-    width: var(--icon-sm, 1.5em);
-    height: var(--icon-sm, 1.5em);
-  }
 }
 
 .folder-pane[data-layout='mobile'] {
   height: auto;
   overflow: visible;
-  margin-top: var(--spacing-2xs, 0.25em);
-  margin-bottom: var(--spacing-2xs, 0.25em);
+  margin: 4px 0;
 }
 
 .folder-pane[data-layout='mobile'] folder-pane-view {
@@ -534,7 +420,3 @@ solid-ui-file-explorer-provider > .exceptionPane {
   overflow: visible;
 }
 
-.folder-pane[data-layout='mobile'] .folder-pane-explicit-drop-icon {
-  width: var(--icon-sm, 1.5em);
-  height: var(--icon-sm, 1.5em);
-}

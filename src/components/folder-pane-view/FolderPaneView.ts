@@ -26,6 +26,27 @@ import { mintPaneInstance, PaneMintError, setMintStatus } from '../../mintPaneIn
 import * as debug from '../../debug'
 import { clearFailedResource } from './resourceLoad'
 
+type DocumentStatement = {
+  subject: { toNT?: () => string, value?: string }
+  predicate: { toNT?: () => string, value?: string }
+  object: { toNT?: () => string, value?: string }
+  graph: { toNT?: () => string, value?: string }
+}
+
+const termSignature = (term: DocumentStatement['subject']) =>
+  typeof term.toNT === 'function' ? term.toNT() : term.value ?? ''
+
+const documentSnapshotSignature = (statements: DocumentStatement[]) =>
+  statements
+    .map(statement => [
+      termSignature(statement.subject),
+      termSignature(statement.predicate),
+      termSignature(statement.object),
+      termSignature(statement.graph)
+    ].join('|'))
+    .sort()
+    .join('\n')
+
 type CreatedResource = {
   container: NamedNode
   containedResource: NamedNode
@@ -442,7 +463,7 @@ export default class FolderPaneView extends WebComponent {
     const container = parent ?? this.subject
     if (container) {
       this.selectedResource = container
-      this.renderContainerView(container)
+      this.showSubject(container, undefined, false, true)
     } else {
       this.selectedResource = undefined
     }
@@ -600,6 +621,9 @@ export default class FolderPaneView extends WebComponent {
     // instead of causing a new request on every render. An explicit retry is
     // the point at which the cached failure should be discarded.
     if (retryFailed) clearFailedResource(fetcher, resource)
+    const baselineStatements = store.statementsMatching(
+      undefined, undefined, undefined, document
+    ).slice()
     try {
       await fetcher.load(resource)
     } catch (error) {
@@ -607,13 +631,22 @@ export default class FolderPaneView extends WebComponent {
         ? error as { status?: number, response?: { status?: number } }
         : undefined
       const status = response?.status ?? response?.response?.status
-      if (previousStatements.length > 0 && !isAccessDeniedError(error) && status !== 404 && status !== 410) {
+      const currentStatements = store.statementsMatching(
+        undefined, undefined, undefined, document
+      )
+      const documentWasUpdated = documentSnapshotSignature(currentStatements) !==
+        documentSnapshotSignature(baselineStatements)
+      if (previousStatements.length > 0 && !documentWasUpdated &&
+        !isAccessDeniedError(error) && status !== 404 && status !== 410) {
         store.removeMatches(undefined, undefined, undefined, document)
         previousStatements.forEach(statement => {
           store.add(statement.subject, statement.predicate, statement.object, statement.graph)
         })
         log.warn('Unable to refresh resource; keeping the last known content: ' + error)
         return
+      }
+      if (documentWasUpdated) {
+        log.warn('Unable to refresh resource; keeping newer document content: ' + error)
       }
       if (!retryFailed || !isAccessDeniedError(error) || !authn.currentUser()) throw error
       await fetcher.load(resource, { force: true, clearPreviousData: true })
@@ -904,7 +937,6 @@ export default class FolderPaneView extends WebComponent {
     if (!this.browserContext) return
 
     const relevantPanes = await getRelevantPanes(subject, this.browserContext, {
-      excludedPaneNames: ['sharing'],
       fallbackPaneName: 'internal'
     })
     if (options.isCurrent && !options.isCurrent()) return
@@ -1097,7 +1129,6 @@ export default class FolderPaneView extends WebComponent {
         }
 
         const relevantPanes = await getRelevantPanes(selectedResource, browserContext, {
-          excludedPaneNames: ['sharing'],
           fallbackPaneName: 'internal'
         })
         if (!isCurrentSelection(selectedResource)) return
@@ -1168,11 +1199,8 @@ export default class FolderPaneView extends WebComponent {
   ) {
     // `container/index.ttl#this` is rendered exactly like selecting its container,
     // so indexed panes never show the file-explorer header on either route.
-    const useIndexedApplication = !preserveSubject && pane?.name !== 'sharing'
-    const indexedResource = resource.uri.includes('/index.ttl')
-    const indexedContainerUri = pane?.name !== 'sharing' && (!preserveSubject || indexedResource)
-      ? getIndexedContainer(resource)
-      : undefined
+    const useIndexedApplication = !preserveSubject
+    const indexedContainerUri = preserveSubject ? undefined : getIndexedContainer(resource)
     const indexedContainer = useIndexedApplication && indexedContainerUri && this.store
       ? this.store.sym(indexedContainerUri)
       : undefined

@@ -120,6 +120,22 @@ describe('folder menu access after identity changes', () => {
     expect(warn).toHaveBeenCalledWith('Unable to load folder-pane container deletion metadata', failure)
   })
 
+  it('retains stored WAC permissions when resource action metadata fails', async () => {
+    const { root, context, resourceLogic } = createContext()
+    const container = new FolderPaneContainer()
+    container.browserContext = context
+    vi.spyOn(context.session.store.fetcher, 'getHeader').mockReturnValue(['user="read control", public="read"'])
+    resourceLogic.fetchMetadataWithDelete.mockRejectedValue(new Error('Metadata unavailable'))
+    vi.spyOn(resourceActionItems, 'loadResourcePaneMenuItems').mockResolvedValue([])
+    const resource = { id: root.uri, subject: root, parentId: null, isContainer: true }
+
+    await expect(container['loadResourceActionMenuItems'](resource)).resolves.toBeUndefined()
+
+    expect(container['resourceAccess'].get(resource.id)).toEqual({
+      state: 'public', canManageAccess: true, canDelete: false
+    })
+  })
+
   it('queues container metadata behind other details and retries rate-limited lookups', async () => {
     const { container, resource, resourceLogic } = createContainerDetails()
     container['detailsQueue'] = createRequestQueue({ concurrency: 1, wait: async () => {} })

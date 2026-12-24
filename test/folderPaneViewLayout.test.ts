@@ -304,7 +304,12 @@ describe('folder pane layout state', () => {
     const view = document.createElement('folder-pane-view') as FolderPaneView & {
       selectedResource: ReturnType<typeof namedNode>
       renderGeneration: number
-      renderContainerView: (resource: ReturnType<typeof namedNode>) => void
+      showSubject: (
+        resource: ReturnType<typeof namedNode>,
+        pane?: unknown,
+        preserveSubject?: boolean,
+        forceContainer?: boolean
+      ) => void
       handleResourceDeleted: (event: Event) => void
     }
     const parent = namedNode('https://example.test/parent/')
@@ -314,17 +319,22 @@ describe('folder pane layout state', () => {
     await view.updateComplete
     view.selectedResource = resource
 
-    const renderContainerView = vi.spyOn(view as unknown as {
-      renderContainerView: (resource: ReturnType<typeof namedNode>) => void
-    }, 'renderContainerView')
+    const showSubject = vi.spyOn(view as unknown as {
+      showSubject: (
+        resource: ReturnType<typeof namedNode>,
+        pane?: unknown,
+        preserveSubject?: boolean,
+        forceContainer?: boolean
+      ) => void
+    }, 'showSubject')
     const generation = view.renderGeneration
     view.handleResourceDeleted(new CustomEvent('solid-resource-deleted', {
       detail: { resource }
     }))
 
-    expect(view.renderGeneration).toBe(generation + 1)
+    expect(view.renderGeneration).toBe(generation + 2)
     expect(view.selectedResource?.sameTerm(parent)).toBe(true)
-    expect(renderContainerView).toHaveBeenCalledWith(parent)
+    expect(showSubject).toHaveBeenCalledWith(parent, undefined, false, true)
   })
 
   it.each(['index.ttl#this', 'details.ttl#event'])('leaves the selected application when its container is deleted (%s)', path => {
@@ -333,23 +343,23 @@ describe('folder pane layout state', () => {
     const resource = namedNode(`${parent.uri}application/`)
     view.subject = resource
     view.selectedResource = namedNode(`${resource.uri}${path}`)
-    const renderContainerView = vi.fn()
-    view['renderContainerView'] = renderContainerView
+    const showSubject = vi.fn()
+    view['showSubject'] = showSubject
     const generation = view['renderGeneration']
 
     view['handleResourceDeleted'](new CustomEvent('solid-resource-deleted', { detail: { resource } }))
 
     expect(view['renderGeneration']).toBe(generation + 1)
     expect(view.selectedResource?.sameTerm(parent)).toBe(true)
-    expect(renderContainerView).toHaveBeenCalledWith(parent)
+    expect(showSubject).toHaveBeenCalledWith(parent, undefined, false, true)
   })
 
   it('keeps the selected application when another container is deleted', () => {
     const view = new FolderPaneView()
     const selected = namedNode('https://example.test/parent/application/details.ttl#event')
     view.selectedResource = selected
-    const renderContainerView = vi.fn()
-    view['renderContainerView'] = renderContainerView
+    const showSubject = vi.fn()
+    view['showSubject'] = showSubject
     const generation = view['renderGeneration']
 
     view['handleResourceDeleted'](new CustomEvent('solid-resource-deleted', {
@@ -358,7 +368,7 @@ describe('folder pane layout state', () => {
 
     expect(view.selectedResource).toBe(selected)
     expect(view['renderGeneration']).toBe(generation)
-    expect(renderContainerView).not.toHaveBeenCalled()
+    expect(showSubject).not.toHaveBeenCalled()
   })
 
   it('toggles navigation with an action-oriented accessible name', async () => {

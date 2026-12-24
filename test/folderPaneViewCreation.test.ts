@@ -21,6 +21,34 @@ describe('folder pane creation navigation', () => {
     expect(view.getActiveContainer()?.uri).toBe('https://pod.example/notes/')
   })
 
+  it('does not restore an old snapshot after newer document statements arrive', async () => {
+    const view = new FolderPaneView()
+    const resource = namedNode('https://pod.example/notes.ttl')
+    const store = graph()
+    const predicate = namedNode('https://example.test/status')
+    const oldValue = namedNode('https://example.test/old')
+    const newValue = namedNode('https://example.test/new')
+    store.add(resource, predicate, oldValue, resource.doc())
+    let rejectLoad: ((error: Error) => void) | undefined
+    const load = vi.fn(() => new Promise<never>((_, reject) => {
+      rejectLoad = reject
+    }))
+    Object.defineProperty(store, 'fetcher', { value: { load } })
+    view.browserContext = {
+      session: { store, logic: {} }
+    } as unknown as DataBrowserContext
+
+    const loading = view['loadResource'](resource)
+    store.removeMatches(resource, predicate, undefined, resource.doc())
+    store.add(resource, predicate, newValue, resource.doc())
+    rejectLoad?.(new Error('temporary refresh failure'))
+
+    await expect(loading).rejects.toThrow('temporary refresh failure')
+    const statements = store.statementsMatching(undefined, undefined, undefined, resource.doc())
+    expect(statements).toHaveLength(1)
+    expect(statements[0].object.sameTerm(newValue)).toBe(true)
+  })
+
   it('passes an indexed Pad subject unchanged to the created pane', () => {
     const view = new FolderPaneView()
     const createdSubject = namedNode('https://pod.example/pad/index.ttl#this')
@@ -54,6 +82,26 @@ describe('folder pane creation navigation', () => {
 
     expect(render).toHaveBeenCalledWith(createdSubject, context)
     expect(render.mock.calls[0][0].uri).toBe(createdSubject.uri)
+  })
+
+  it('does not remap an indexed created resource when preserving its subject', () => {
+    const view = new FolderPaneView()
+    const createdSubject = namedNode('https://pod.example/pad/index.ttl#this')
+    const pane = { name: 'pad' } as unknown as PaneDefinition
+    const showResource = vi.spyOn(
+      view as unknown as {
+        showResourceInContentView: (
+          subject: ReturnType<typeof namedNode>,
+          selectedPane?: PaneDefinition,
+          indexRequested?: boolean
+        ) => Promise<void>
+      },
+      'showResourceInContentView'
+    ).mockResolvedValue(undefined)
+
+    view['showSubject'](createdSubject, pane, true)
+
+    expect(showResource).toHaveBeenCalledWith(createdSubject, pane, false, false, false)
   })
 
   it('resolves a selected schedule container after loading its members', async () => {
