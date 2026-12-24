@@ -621,6 +621,9 @@ export default class FolderPaneView extends WebComponent {
     // instead of causing a new request on every render. An explicit retry is
     // the point at which the cached failure should be discarded.
     if (retryFailed) clearFailedResource(fetcher, resource)
+    const baselineStatements = store.statementsMatching(
+      undefined, undefined, undefined, document
+    ).slice()
     try {
       await fetcher.load(resource)
     } catch (error) {
@@ -632,7 +635,7 @@ export default class FolderPaneView extends WebComponent {
         undefined, undefined, undefined, document
       )
       const documentWasUpdated = documentSnapshotSignature(currentStatements) !==
-        documentSnapshotSignature(previousStatements)
+        documentSnapshotSignature(baselineStatements)
       if (previousStatements.length > 0 && !documentWasUpdated &&
         !isAccessDeniedError(error) && status !== 404 && status !== 410) {
         store.removeMatches(undefined, undefined, undefined, document)
