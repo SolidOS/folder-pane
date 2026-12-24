@@ -63,7 +63,7 @@ it('shows the preferred pane icon in the grid only, without changing folder icon
   await vi.waitFor(() => expect(root.querySelector('.resource-grid-pane-icon')?.getAttribute('src')).toBe(icon))
   expect(root.querySelector('.resource-grid-icon--container icon-lucide-folder')).not.toBeNull()
   expect(root.querySelector(`[data-resource-id="${image.uri}"] .resource-grid-pane-icon`)?.getAttribute('src')).toBe(imageIcon)
-  expect(load).not.toHaveBeenCalledWith(file)
+  expect(load).toHaveBeenCalledWith(file)
   expect(resolveIcon).toHaveBeenCalledTimes(1)
 
   root.querySelector('.resource-grid-pane-icon')!.dispatchEvent(new Event('error'))

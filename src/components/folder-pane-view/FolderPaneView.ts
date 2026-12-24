@@ -1000,7 +1000,11 @@ export default class FolderPaneView extends WebComponent {
       relevantPanes,
       header: options.showHeader === false || selectedPane.name === 'folder'
         ? undefined
-        : { paneIcon: selectedPane.icon, menuItems, showBack: !this.fullView || !this.subject?.sameTerm(this.selectedResource ?? subject) },
+        : {
+            paneIcon: menuItems.find(item => item.key === selectedPane.name)?.icon,
+            menuItems,
+            showBack: !this.fullView || !this.subject?.sameTerm(this.selectedResource ?? subject)
+          },
       paneElement
     })
     if (options.isCurrent && !options.isCurrent()) return

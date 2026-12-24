@@ -261,6 +261,8 @@ export default class FolderPaneContainer extends WebComponent {
     try {
       const icon = await this.detailsQueue.run(async () => {
         if (!this.isCurrentAccessRequest(generation, authGeneration, viewer)) return
+        await context.session.store.fetcher.load(resource.subject)
+        if (!this.isCurrentAccessRequest(generation, authGeneration, viewer)) return
         const panes = await getRelevantPanes(resource.subject, context)
         if (!this.isCurrentAccessRequest(generation, authGeneration, viewer)) return
         const pane: PaneMenuPane | undefined = getPreferredPane(resource.subject, context, panes)
@@ -452,6 +454,13 @@ export default class FolderPaneContainer extends WebComponent {
       )
     })
     if (pending.length === 0) return
+
+    pending.forEach(item => {
+      const resource = resourcesById.get(item.dataset.resourceId!)
+      if (resource && this.view === 'grid' && !resource.isContainer && this.browserContext) {
+        void this.loadGridPaneIcon(resource, this.resourceGeneration, this.authGeneration, this.viewer)
+      }
+    })
 
     if (typeof IntersectionObserver === 'undefined') {
       for (const item of pending) this.loadResourceDetails(resourcesById.get(item.dataset.resourceId!)!)
